@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 const bool = z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1');
+const price = z
+  .string()
+  .trim()
+  .regex(/^(\d{1,6}(\.\d{1,6})?)?$/, 'Use a decimal number, e.g. 3.50')
+  .default('');
 
 const csv = z.string().transform((v) =>
   v
@@ -92,15 +97,57 @@ export const envSchema = z
     SMTP_PASSWORD: z.string().default(''),
     SMTP_FROM: z.string().default('HRM Platform <no-reply@hrm.local>'),
 
-    AI_PROVIDER: z.enum(['disabled', 'openai-compatible']).default('disabled'),
+    // Chat provider (ADR-020). `anthropic` uses the official SDK; an empty AI_API_KEY then falls
+    // back to the SDK's own credentials (ANTHROPIC_API_KEY or an `ant auth login` profile).
+    AI_PROVIDER: z.enum(['disabled', 'anthropic', 'openai-compatible']).default('disabled'),
     AI_BASE_URL: z.string().default(''),
     AI_API_KEY: z.string().default(''),
     AI_CHAT_MODEL: z.string().default(''),
+    AI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('medium'),
+    AI_ANTHROPIC_FALLBACKS: bool.default(true),
+    AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(1024).max(128_000).default(16_000),
+    AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(120_000),
+    // Embeddings (Anthropic has none): any OpenAI-compatible endpoint.
+    AI_EMBEDDING_PROVIDER: z.enum(['disabled', 'openai-compatible']).default('disabled'),
+    AI_EMBEDDING_BASE_URL: z.string().default(''),
+    AI_EMBEDDING_API_KEY: z.string().default(''),
     AI_EMBEDDING_MODEL: z.string().default(''),
     AI_EMBEDDING_DIMENSIONS: z.coerce.number().int().min(1).max(16000).default(1536),
-    AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(60_000),
+    // Prices per million tokens (decimal strings). Empty = cost not computed. Never hard-coded.
+    AI_PRICE_INPUT_PER_MTOK: price,
+    AI_PRICE_OUTPUT_PER_MTOK: price,
+    AI_PRICE_CACHE_WRITE_PER_MTOK: price,
+    AI_PRICE_CACHE_READ_PER_MTOK: price,
+    AI_PRICE_EMBEDDING_PER_MTOK: price,
+    AI_PRICE_CURRENCY: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{3}$/)
+      .default('USD'),
   })
   .superRefine((env, ctx) => {
+    if (env.AI_EMBEDDING_PROVIDER === 'openai-compatible') {
+      const url = env.AI_EMBEDDING_BASE_URL || env.AI_BASE_URL;
+      if (!url || !z.url().safeParse(url).success)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AI_EMBEDDING_BASE_URL'],
+          message: 'A URL is required when AI_EMBEDDING_PROVIDER=openai-compatible',
+        });
+      if (!env.AI_EMBEDDING_MODEL)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['AI_EMBEDDING_MODEL'],
+          message: 'AI_EMBEDDING_MODEL is required when AI_EMBEDDING_PROVIDER=openai-compatible',
+        });
+    }
+    if (
+      env.AI_PROVIDER === 'anthropic' &&
+      env.AI_BASE_URL &&
+      !z.url().safeParse(env.AI_BASE_URL).success
+    )
+      ctx.addIssue({ code: 'custom', path: ['AI_BASE_URL'], message: 'Must be a URL' });
     if (env.AI_PROVIDER === 'openai-compatible') {
       for (const key of ['AI_BASE_URL', 'AI_API_KEY', 'AI_CHAT_MODEL'] as const) {
         if (!env[key]) {

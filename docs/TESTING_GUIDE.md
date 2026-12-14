@@ -65,6 +65,49 @@ All users share the password `Demo-Pass-2026`:
   seeded**; configure them under Payroll with sourced values.
 - Invitation e-mails are in Mailpit (http://localhost:8025).
 
+## What is covered (Phase 12a)
+
+No test calls a real AI provider. The integration suite runs an in-process OpenAI-compatible HTTP
+stub (scripted chat replies, deterministic bag-of-words embeddings); unit tests stub the SDK's
+HTTP stream.
+
+- **business-rules** (`ai.test.ts`, 12 tests): PII masking (e-mail, Luhn-valid cards, ID numbers,
+  phone, PAN, IFSC, long numbers), untrusted-data wrapping that neutralises nested tags,
+  chunking with overlap and limits, reciprocal rank fusion, cost with cache prices falling back to
+  the input price, limits.
+- **validation** (`ai.test.ts`): settings limits, message length, usage month.
+- **API unit:**
+  - `config/env.schema.test.ts`: provider settings and prices;
+  - `modules/ai/providers.test.ts`: Anthropic tool loop with the model's turn replayed
+    verbatim, beta headers, usage sums, refusal, tool limit, errors without body; OpenAI tool
+    mapping;
+  - `modules/assistant/assistant.test.ts`: citations (including `[S1, S2]`), JSON-safe input
+    masking, compact projections, tool gating (unknown, outside the conversation, revoked
+    permission), invalid input, error pass-through, masking and wrapping of results.
+- **integration** (`ai.int.test.ts`, 13 tests):
+  - status, 403 until opt-in, settings and usage refused to employees, audited settings change;
+  - indexing a help article and two text PDFs with embeddings, drafts skipped, two concurrent
+    runs without duplicate passages, unchanged sources skipped, archived sources removed;
+  - retrieval limited to documents the caller may read (a board-only PDF never reaches an
+    employee, even on a direct match), citations;
+  - the first turn replayed byte-for-byte with the same system prompt; messages append-only
+    (direct SQL); refused and failed turns not replayed;
+  - personal data masked before it reaches the provider;
+  - unknown tools denied, invalid input refused, every call logged;
+  - conversations private to their author (other employee, owner);
+  - daily limit (429, metered, other users unaffected), usage with exact cost, ledger
+    append-only;
+  - tenant isolation (RLS on direct SQL and the API).
+- **web** (`features/ai/ai.test.tsx`, 7 tests): navigation gating; no-provider and
+  organization-off states; a conversation rendered as plain text with sources and tools; sending
+  blocked at the daily limit; settings with an empty limit sent as no limit; usage totals.
+- **E2E:** with `AI_PROVIDER=disabled`, the assistant and AI settings explain that no provider is
+  configured, and the usage page opens.
+
+To try the assistant locally, set `AI_PROVIDER=anthropic` (then `ant auth login` or set
+`ANTHROPIC_API_KEY`) or point `AI_PROVIDER=openai-compatible` at any compatible server. Restart
+the API, then turn AI on under **AI settings**.
+
 ## What is covered (Phase 11b)
 
 - **business-rules** (`helpdesk-separation-compliance.test.ts`, 6 tests):

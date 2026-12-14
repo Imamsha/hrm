@@ -16,3 +16,4 @@ export * from './projects.js';
 export * from './workflows.js';
 export * from './documents.js';
 export * from './helpdesk-separation-compliance.js';
+export * from './ai.js';

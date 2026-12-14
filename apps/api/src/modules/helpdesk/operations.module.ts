@@ -61,5 +61,6 @@ export class TicketEscalationProcessor extends WorkerHost implements OnApplicati
     ComplianceService,
     TicketEscalationProcessor,
   ],
+  exports: [HelpdeskService],
 })
 export class OperationsModule {}

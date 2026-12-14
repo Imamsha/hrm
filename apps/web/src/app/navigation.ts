@@ -1,6 +1,9 @@
 import { PERMISSIONS, type Permission } from '@hrm/shared-types';
 import {
   Activity,
+  Bot,
+  ChartColumn,
+  Sparkles,
   BookMarked,
   DoorOpen,
   Headset,
@@ -405,6 +408,29 @@ export const navigation: NavSection[] = [
         to: '/helpdesk/setup',
         icon: Wrench,
         permission: PERMISSIONS.HELPDESK_CONFIG_MANAGE,
+      },
+    ],
+  },
+  {
+    label: 'AI',
+    items: [
+      {
+        label: 'HR assistant',
+        to: '/assistant',
+        icon: Bot,
+        permission: PERMISSIONS.AI_ASSISTANT_USE,
+      },
+      {
+        label: 'AI settings',
+        to: '/admin/ai',
+        icon: Sparkles,
+        permission: PERMISSIONS.AI_SETTINGS_MANAGE,
+      },
+      {
+        label: 'AI usage',
+        to: '/admin/ai/usage',
+        icon: ChartColumn,
+        permission: PERMISSIONS.AI_USAGE_READ,
       },
     ],
   },

@@ -1,6 +1,8 @@
 # ADR-006: AI platform foundation and guardrails
 
-- Status: Accepted (2026-11-16). Phase 01 = provider abstraction; Phase 11 = AI platform.
+- Status: Accepted (2026-11-16). Phase 01 = provider abstraction. The AI platform and HR
+  assistant (Phase 12a) are in [ADR-020](ADR-020-ai-platform-assistant.md), which adds an
+  Anthropic provider using the official SDK alongside the vendor-neutral OpenAI-compatible one.
 
 ## Decision (Phase 01)
 

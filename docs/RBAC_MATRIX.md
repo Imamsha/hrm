@@ -96,6 +96,9 @@ other tenants → 404/400).
 | `separation.interview.read`       | Exit interview answers and exit analytics (Phase 11b)                                                              |
 | `compliance.calendar.manage`      | Compliance obligations and every task (Phase 11b)                                                                  |
 | `compliance.dashboard.read`       | Compliance dashboard, expiry tracker and all tasks (Phase 11b)                                                     |
+| `ai.assistant.use`                | Use the HR assistant (own conversations only) (Phase 12a)                                                          |
+| `ai.settings.manage`              | Turn AI on/off, limits, PII masking, knowledge index (Phase 12a)                                                   |
+| `ai.usage.read`                   | AI usage and cost reports (Phase 12a)                                                                              |
 | `users.member.read`               | View members (and pending invitations)                                                                             |
 | `users.member.invite`             | Invite people, revoke invitations                                                                                  |
 | `users.member.update`             | Suspend/reactivate members, change role assignments                                                                |
@@ -338,6 +341,19 @@ Helpdesk agents work their categories by **membership** in the category (and any
 or escalated to them), not by permission. Confidential categories are visible to their agents
 only. Resignations are decided by the workflow or the reporting manager. Clearance items are
 decided by their owner (role or person) or HR. Compliance tasks are completed by their owner.
+
+### Phase 12a role grants
+
+| Permission         | Owner | Admin | HR admin | Finance | Manager | Employee |
+| ------------------ | :---: | :---: | :------: | :-----: | :-----: | :------: |
+| ai.assistant.use   |   ✓   |   ✓   |    ✓     |    ✓    |    ✓    |    ✓     |
+| ai.settings.manage |   ✓   |   ✓   |          |         |         |          |
+| ai.usage.read      |   ✓   |   ✓   |          |    ✓    |         |          |
+
+The assistant never widens access: each tool re-checks the permission it needs on every call and
+runs the module's own service as the caller (scopes, RLS). Knowledge search covers only published
+documents the caller may read (library audience rules) and published help articles. Conversations
+are readable by their author only — not by administrators.
 
 ## Access scopes
 

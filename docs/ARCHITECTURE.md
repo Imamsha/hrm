@@ -20,8 +20,8 @@ Status: **Phase 05 — Shifts, attendance & leave** (2026-11-19). Decisions are 
  └───┬──────────────┬───────────────┬──────────────┬────────────┘
      ▼              ▼               ▼              ▼
  PostgreSQL 17   Redis 7        S3-compatible    AI provider
- + pgvector      (cache, rate   object storage   (OpenAI-compatible,
- RLS, hrm_app    limits, BullMQ) (tenant-prefixed optional)
+ + pgvector      (cache, rate   object storage   (Claude or OpenAI-
+ RLS, hrm_app    limits, BullMQ) (tenant-prefixed compatible; opt-in)
  role            queues)         keys)
 ```
 
@@ -29,7 +29,7 @@ Status: **Phase 05 — Shifts, attendance & leave** (2026-11-19). Decisions are 
 
 | Path                                          | Purpose                                                                   |
 | --------------------------------------------- | ------------------------------------------------------------------------- |
-| `apps/api`                                    | NestJS 12 REST API, Prisma 7, BullMQ, health, AI provider foundation      |
+| `apps/api`                                    | NestJS 12 REST API, Prisma 7, BullMQ, health, AI platform and assistant   |
 | `apps/web`                                    | React 19 + Vite 8 + Tailwind 4 SPA (app shell, system status)             |
 | `apps/mobile`                                 | Expo SDK 58 / React Native 0.88 app (Expo Router)                         |
 | `packages/shared-types`                       | Transport types: response envelope, error codes, health, branded IDs      |
@@ -55,7 +55,8 @@ common/logging/    pino options (redaction, request correlation)
 infrastructure/    database (PrismaService.withTenant), redis, queue (BullMQ, tenant jobs),
                    storage (S3 client, tenant key builder)
 modules/health     liveness / dependency report / readiness
-modules/ai         provider abstraction (OpenAI-compatible + disabled), pgvector helpers
+modules/ai         provider abstraction (Anthropic, OpenAI-compatible, disabled), pgvector helpers
+modules/assistant  AI settings, metering, knowledge index (RAG) and the HR assistant (Phase 12a)
 ```
 
 Business modules (`modules/<name>`) are added per phase with module, controller, service,
@@ -116,12 +117,19 @@ collapsible sidebar (drawer < md), sticky header, breadcrumbs from route handles
 **Mobile:** Expo Router (`src/app`), native primitives themed from the same tokens (no NativeWind,
 see ADR-005), TanStack Query, `expo-secure-store` for tokens (Keychain/Keystore only).
 
-## 9. AI foundation (ADR-006)
+## 9. AI foundation (ADR-006, ADR-020)
 
-`AiProvider` interface (chat, embeddings, usage + latency on every call). Implementations:
-`OpenAiCompatibleProvider` (fetch, schema-validated responses, timeouts, no prompt echo in errors,
-embedding dimension check against pgvector) and `DisabledAiProvider` (explicit failure). No AI HTTP
-endpoints until authorization, permission-aware retrieval, metering and AI audit exist.
+`AiProvider` (chat, a tool-calling turn, usage and latency on every call) and `EmbeddingProvider`,
+chosen by configuration:
+
+- `AnthropicProvider`: official SDK, adaptive thinking with an explicit effort, prompt caching,
+  server-side refusal fallbacks, a manual tool loop that keeps the model's turn verbatim.
+- `OpenAiCompatibleProvider`: fetch, schema-validated responses, timeouts, no prompt echo in errors,
+  embedding dimension check.
+- `DisabledAiProvider`: explicit failure (the default).
+
+Embeddings come only from an OpenAI-compatible endpoint (optional; keyword search works without).
+Provider errors carry the HTTP status only, never the provider's body.
 
 ## 10. Security baseline (Phase 01)
 
@@ -307,7 +315,26 @@ See ADR-012.
   expiring certifications, licences and fixed-term engagements, policy acknowledgements and the
   audit log.
 
-## 22. ADR index
+## 22. AI platform and HR assistant (Phase 12a)
+
+- `AssistantModule` (`modules/assistant`): `AiPlatformService` (opt-in, limits, metering and cost),
+  `KnowledgeService` (index and retrieval), `AssistantTools`, `AssistantService`. Pure rules in
+  `@hrm/business-rules/ai`: PII masking, untrusted-data wrapping, chunking, rank fusion, cost
+  and limits.
+- **Opt-in:** a deployment provider (`AI_PROVIDER`) and the organization's switch are both needed.
+  Limits are checked before every turn. Each provider call is metered (tokens, cost from
+  configured prices, outcome); content is never stored in usage rows.
+- **Knowledge index:** a BullMQ sweep (every 10 minutes, and on demand) chunks published library
+  PDFs (text layer via `unpdf`) and published help articles, embeds them when configured, and
+  rebuilds only what changed. Retrieval first limits candidates to what the caller may read (the
+  library's own audience rules), then fuses full-text and vector rankings.
+- **Assistant turn:** the conversation's system prompt and tool set are frozen when it starts.
+  The provider call runs outside any database transaction. Tools are read-only and call the
+  modules' services as the caller. Results are PII-masked and wrapped as untrusted data. The
+  provider-native transcript of each finished turn is stored verbatim (TEXT) and replayed
+  append-only. Messages, usage and tool calls are append-only.
+
+## 23. ADR index
 
 | ADR                                                                     | Title                                                             |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -330,3 +357,4 @@ See ADR-012.
 | [017](architecture/ADR-017-clients-and-projects.md)                     | Clients and projects (work, sprints, timesheets, billing, portal) |
 | [018](architecture/ADR-018-workflows-and-documents.md)                  | Workflow engine, documents and e-acceptance                       |
 | [019](architecture/ADR-019-helpdesk-separation-compliance.md)           | Helpdesk, separation & offboarding, compliance                    |
+| [020](architecture/ADR-020-ai-platform-assistant.md)                    | AI platform and HR assistant                                      |

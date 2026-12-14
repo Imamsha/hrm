@@ -896,3 +896,17 @@ test('run a helpdesk ticket to closure and roll a compliance task forward', asyn
   await expect(tasks.getByText('2026-02-15')).toBeVisible();
   await expect(tasks.getByText('done', { exact: true })).toBeVisible();
 });
+
+test('the HR assistant explains when no AI provider is configured', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Covered on desktop');
+  // The E2E stack runs with AI_PROVIDER=disabled: no prompt ever leaves the deployment.
+  await registerViaUi(page);
+  await page.goto('/assistant');
+  await expect(page.getByText('The AI assistant is not available')).toBeVisible();
+  await page.goto('/admin/ai');
+  await expect(page.getByText(/No AI provider is configured for this deployment/)).toBeVisible();
+  await expect(page.getByText('Nothing indexed yet')).toBeVisible();
+  await page.getByRole('link', { name: 'Usage & cost' }).click();
+  await expect(page.getByRole('heading', { name: 'AI usage' })).toBeVisible();
+  await expect(page.getByLabel('Totals').getByText('Blocked by limits')).toBeVisible();
+});

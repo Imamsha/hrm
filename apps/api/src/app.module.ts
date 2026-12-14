@@ -28,6 +28,7 @@ import { ProjectsModule } from './modules/projects/projects.module.js';
 import { WorkflowsModule } from './modules/workflows/workflows.module.js';
 import { DocumentsModule } from './modules/documents/documents.module.js';
 import { OperationsModule } from './modules/helpdesk/operations.module.js';
+import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { StructureModule } from './modules/structure/structure.module.js';
 import { TimeModule } from './modules/time/time.module.js';
 
@@ -86,6 +87,7 @@ export class AppModule {
         WorkflowsModule,
         DocumentsModule,
         OperationsModule,
+        AssistantModule,
       ],
       providers: [
         // Order matters: rate limiting runs before authentication work.

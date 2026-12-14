@@ -465,6 +465,23 @@ Model: [ADR-019](architecture/ADR-019-helpdesk-separation-compliance.md). _Self_
 | POST · GET         | `/compliance/tasks/:id/complete` · `/evidence`                               | multipart **note**, optional file; the owner or a calendar manager; the next occurrence is created                                                                                        |
 | GET                | `/compliance/expiring?days` · `/compliance/dashboard`                        | `compliance.dashboard.read`                                                                                                                                                               |
 
+## AI platform and HR assistant (Phase 12a)
+
+Model: [ADR-020](architecture/ADR-020-ai-platform-assistant.md). Assistant calls return 503 when the
+deployment has no provider (`AI_PROVIDER=disabled`), 403 until an administrator turns AI on,
+and 429 when a daily or monthly limit is reached (the refusal is metered). Answers are returned
+whole (no streaming to the browser).
+
+| Method     | Path                                                               | Notes                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET        | `/ai/status`                                                       | any member: provider, model, embeddings, organization enabled, canUse, canManage, daily limit and messages used today                           |
+| GET / PUT  | `/ai/settings`                                                     | `ai.settings.manage`: **enabled, dailyMessageLimit, monthlyTokenLimit, redactPii** (limits null = none); audited; turning AI on queues indexing |
+| GET · POST | `/ai/knowledge` · `/ai/knowledge/reindex`                          | `ai.settings.manage`: indexed sources with status and passage count; re-index (202, queued)                                                     |
+| GET        | `/ai/usage?month=YYYY-MM`                                          | `ai.usage.read`: calls, tokens, cost (from configured prices), limited/refused/failed counts, by feature, person and day                        |
+| GET / POST | `/ai/conversations`                                                | `ai.assistant.use`: your conversations; POST **message** (1–4000 chars) starts one and returns it answered                                      |
+| GET        | `/ai/conversations/:id`                                            | yours only (others get 404): messages with status, citations [{ref, sourceType, sourceId, title}], tools used; canContinue                      |
+| POST       | `/ai/conversations/:id/messages` · `/ai/conversations/:id/archive` | **message**; 409 when the conversation is full (40 messages) or used another provider                                                           |
+
 ## Planned (per roadmap)
 
 Phase 05 adds attendance, shifts and leave on top of employee placements and calendars. Later

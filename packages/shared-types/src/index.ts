@@ -15,3 +15,4 @@ export * from './talent.js';
 export * from './projects.js';
 export * from './workflows.js';
 export * from './helpdesk.js';
+export * from './ai.js';

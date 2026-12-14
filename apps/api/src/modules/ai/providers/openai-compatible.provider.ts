@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type {
   AiProvider,
+  AiTurnRequest,
+  AiTurnResult,
   ChatRequest,
   ChatResult,
   EmbeddingRequest,
@@ -40,6 +42,44 @@ const chatResponseSchema = z.object({
   usage: usageSchema,
 });
 
+const turnResponseSchema = z.object({
+  model: z.string(),
+  choices: z
+    .array(
+      z.object({
+        message: z.object({
+          content: z.string().nullable().optional(),
+          tool_calls: z
+            .array(
+              z.object({
+                id: z.string(),
+                type: z.literal('function').optional(),
+                function: z.object({ name: z.string(), arguments: z.string() }),
+              }),
+            )
+            .nullable()
+            .optional(),
+        }),
+        finish_reason: z.string().nullable().optional(),
+      }),
+    )
+    .min(1),
+  usage: usageSchema,
+});
+
+type OaiMessage =
+  | { role: 'system' | 'user'; content: string }
+  | {
+      role: 'assistant';
+      content: string | null;
+      tool_calls?: {
+        id: string;
+        type: 'function';
+        function: { name: string; arguments: string };
+      }[];
+    }
+  | { role: 'tool'; tool_call_id: string; content: string };
+
 const embeddingResponseSchema = z.object({
   model: z.string(),
   data: z.array(z.object({ index: z.number().int(), embedding: z.array(z.number()) })),
@@ -65,12 +105,16 @@ export class AiProviderError extends Error {
 export class OpenAiCompatibleProvider implements AiProvider {
   readonly id = 'openai-compatible';
   readonly enabled = true;
+  readonly model: string | null;
+  readonly dimensions: number;
   private readonly fetchImpl: typeof fetch;
   private readonly baseUrl: string;
 
   constructor(private readonly config: OpenAiCompatibleConfig) {
     this.fetchImpl = config.fetch ?? globalThis.fetch.bind(globalThis);
     this.baseUrl = config.baseUrl.replace(/\/+$/, '');
+    this.model = config.chatModel || null;
+    this.dimensions = config.embeddingDimensions;
   }
 
   private async post(path: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
@@ -139,6 +183,83 @@ export class OpenAiCompatibleProvider implements AiProvider {
       },
       latencyMs: Math.round(performance.now() - started),
     };
+  }
+
+  /**
+   * One assistant turn with tool calling (OpenAI `tools` / `tool_calls` / `tool` messages).
+   * The system prompt is sent on every request and never stored in the transcript.
+   */
+  async runTurn(request: AiTurnRequest): Promise<AiTurnResult> {
+    const started = performance.now();
+    const maxRounds = request.maxToolRounds ?? 6;
+    const history = request.transcript as OaiMessage[];
+    const messages: OaiMessage[] = [...history, { role: 'user', content: request.userText }];
+    const usage = { inputTokens: 0, outputTokens: 0, cacheWriteTokens: 0, cacheReadTokens: 0 };
+    let calls = 0;
+    let model = this.config.chatModel;
+    const done = (stop: AiTurnResult['stop'], text = ''): AiTurnResult => ({
+      stop,
+      text,
+      appended: stop === 'END' ? messages.slice(history.length) : [],
+      model,
+      usage,
+      calls,
+      latencyMs: Math.round(performance.now() - started),
+    });
+    const tools = request.tools.map((t) => ({
+      type: 'function' as const,
+      function: { name: t.name, description: t.description, parameters: t.inputSchema },
+    }));
+
+    for (let round = 0; ; round++) {
+      const raw = await this.post(
+        '/chat/completions',
+        {
+          model: this.config.chatModel,
+          messages: [{ role: 'system', content: request.system }, ...messages],
+          ...(tools.length ? { tools } : {}),
+        },
+        request.signal,
+      );
+      calls++;
+      const parsed = turnResponseSchema.safeParse(raw);
+      if (!parsed.success)
+        throw new AiProviderError('AI provider returned an unexpected chat response');
+      model = parsed.data.model;
+      usage.inputTokens += parsed.data.usage.prompt_tokens ?? 0;
+      usage.outputTokens += parsed.data.usage.completion_tokens ?? 0;
+      const choice = parsed.data.choices[0];
+      const finish = choice?.finish_reason ?? null;
+      if (finish === 'content_filter') return done('REFUSED');
+      if (finish === 'length') return done('MAX_TOKENS');
+      const toolCalls = choice?.message.tool_calls ?? [];
+      const content = choice?.message.content ?? null;
+      messages.push({
+        role: 'assistant',
+        content,
+        ...(toolCalls.length
+          ? {
+              tool_calls: toolCalls.map((c) => ({
+                id: c.id,
+                type: 'function' as const,
+                function: c.function,
+              })),
+            }
+          : {}),
+      });
+      if (toolCalls.length === 0) return done('END', (content ?? '').trim());
+      if (round >= maxRounds) return done('TOOL_LIMIT');
+      for (const c of toolCalls) {
+        let input: unknown;
+        try {
+          input = JSON.parse(c.function.arguments || '{}');
+        } catch {
+          input = undefined;
+        }
+        const r = await request.executeTool({ id: c.id, name: c.function.name, input });
+        messages.push({ role: 'tool', tool_call_id: c.id, content: r.content });
+      }
+    }
   }
 
   async embed(request: EmbeddingRequest): Promise<EmbeddingResult> {

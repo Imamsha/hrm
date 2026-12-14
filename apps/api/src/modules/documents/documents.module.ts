@@ -16,6 +16,6 @@ import { StatementsService } from './statements.service.js';
   imports: [NotificationsModule],
   controllers: [DocumentsController, PublicAcceptanceController],
   providers: [AuditService, PdfService, StatementsService, DocumentsService, LibraryService],
-  exports: [StatementsService],
+  exports: [StatementsService, LibraryService],
 })
 export class DocumentsModule {}

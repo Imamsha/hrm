@@ -106,6 +106,8 @@ import {
 import { MyAttendancePage } from '@/features/time/my-attendance-page';
 import { ShiftsPage, TeamAttendancePage } from '@/features/time/team-pages';
 import { NotFoundPage, RouteErrorPage } from './error-pages';
+import { AiSettingsPage, AiUsagePage } from '@/features/ai/ai-admin-pages';
+import { AssistantPage } from '@/features/ai/assistant-page';
 import { GuestOnly, RequireAuth, RequirePermission } from './guards';
 import { AppShell } from './layout/app-shell';
 import type { RouteHandle } from './layout/header';
@@ -560,6 +562,33 @@ export const routes: RouteObject[] = [
                 element: (
                   <RequirePermission permission={PERMISSIONS.EMPLOYEES_SELF_ACCESS}>
                     <ApprovalInboxPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'assistant',
+                handle: crumb('HR assistant'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.AI_ASSISTANT_USE}>
+                    <AssistantPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'admin/ai',
+                handle: crumb('AI settings'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.AI_SETTINGS_MANAGE}>
+                    <AiSettingsPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'admin/ai/usage',
+                handle: crumb('AI usage'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.AI_USAGE_READ}>
+                    <AiUsagePage />
                   </RequirePermission>
                 ),
               },

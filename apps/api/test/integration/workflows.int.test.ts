@@ -31,9 +31,12 @@ let emp: Person;
 let fin: Person;
 let deputy: Person;
 
-/** A Monday about three weeks ahead (plus n days), so leave covers working days. */
+/**
+ * The next Monday after today (plus n days), so leave covers working days. Close to today so the
+ * leave usually falls in the current leave year; the test credits the balance when it does not.
+ */
 const monday = (n = 0) => {
-  const d = new Date(Date.now() + 21 * 86_400_000);
+  const d = new Date(Date.now() + 86_400_000);
   d.setUTCDate(d.getUTCDate() + ((8 - (d.getUTCDay() || 7)) % 7) + n);
   return d.toISOString().slice(0, 10);
 };
@@ -413,6 +416,17 @@ describe('leave workflow', () => {
       accrualMethod: 'YEARLY',
       annualQuota: '12',
     });
+    // In the last days of December the next Monday is in a leave year not yet accrued.
+    const leaveYear = Number(monday(1).slice(0, 4));
+    if (leaveYear !== new Date().getUTCFullYear())
+      data(
+        await client.post(
+          `/employees/${emp.id}/leave/adjustments`,
+          { leaveTypeId: type.id, year: leaveYear, days: '2', note: 'Year-end test credit' },
+          owner.accessToken,
+        ),
+        201,
+      );
     data(
       await client.post(
         '/workflows',

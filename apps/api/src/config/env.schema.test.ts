@@ -49,6 +49,27 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, AI_PROVIDER: 'openai-compatible' })).toThrow(/AI_API_KEY/);
   });
 
+  it('configures Anthropic, embeddings and prices', () => {
+    const cfg = loadConfig({ ...base, AI_PROVIDER: 'anthropic', AI_PRICE_INPUT_PER_MTOK: '4' });
+    expect(cfg.AI_PROVIDER).toBe('anthropic');
+    expect(cfg.AI_EFFORT).toBe('medium');
+    expect(cfg.AI_ANTHROPIC_FALLBACKS).toBe(true);
+    expect(cfg.AI_PRICE_INPUT_PER_MTOK).toBe('4');
+    expect(() => loadConfig({ ...base, AI_PRICE_OUTPUT_PER_MTOK: 'cheap' })).toThrow(/decimal/);
+    expect(() => loadConfig({ ...base, AI_EMBEDDING_PROVIDER: 'openai-compatible' })).toThrow(
+      /AI_EMBEDDING_BASE_URL/,
+    );
+    expect(
+      loadConfig({
+        ...base,
+        AI_EMBEDDING_PROVIDER: 'openai-compatible',
+        AI_EMBEDDING_BASE_URL: 'http://localhost:11434/v1',
+        AI_EMBEDDING_MODEL: 'nomic-embed-text',
+        AI_EMBEDDING_DIMENSIONS: '768',
+      }).AI_EMBEDDING_DIMENSIONS,
+    ).toBe(768);
+  });
+
   it('applies production safety rules', () => {
     expect(() =>
       loadConfig({ ...base, NODE_ENV: 'production', STORAGE_AUTO_CREATE_BUCKET: 'true' }),

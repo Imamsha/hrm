@@ -10,5 +10,6 @@ import { TimeSettingsService } from './time-settings.service.js';
 @Module({
   controllers: [ShiftsController, AttendanceController, LeaveController],
   providers: [AuditService, ShiftsService, AttendanceService, LeaveService, TimeSettingsService],
+  exports: [AttendanceService, LeaveService],
 })
 export class TimeModule {}

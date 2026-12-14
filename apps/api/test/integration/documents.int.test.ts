@@ -381,7 +381,7 @@ describe('offer letter accepted by the candidate with an e-mailed code', () => {
 
     await request(server()).post(`/api/v1/public/acceptance/${link}/code`).send({});
     const codeMail = await mailWithSubject(email, 'Your code');
-    const code = /\b(\d{6})\b/.exec(codeMail.text)?.[1] ?? '';
+    const code = /^(\d{6})$/m.exec(codeMail.text)?.[1] ?? '';
     expect(
       (
         await request(server())

@@ -1,4 +1,9 @@
-import type { HelpdeskCategoryItem, TicketStatusValue } from '@hrm/shared-types';
+import type {
+  HelpdeskCategoryItem,
+  ReplyDraft,
+  TicketStatusValue,
+  TicketTriageSuggestion,
+} from '@hrm/shared-types';
 import { PERMISSIONS } from '@hrm/shared-types';
 import {
   Alert,
@@ -33,6 +38,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Page, PageHeader } from '@/app/layout/page';
 import { usePermission } from '@/features/auth/auth-store';
+import { aiPost, useAiAvailable, useAiSuggestion } from '@/features/ai/ai-api';
+import { AiButton, AiPanel } from '@/features/ai/ai-suggest';
 import { authorizedFetch, saveDownload } from '@/features/recruitment/recruit-api';
 import { type RefRow, useRefOptions } from '@/features/structure/api';
 import { api, errorMessage } from '@/lib/api';
@@ -64,6 +71,10 @@ function NewTicket({ onDone }: { onDone: (id: string) => void }) {
   const { error, setError, run } = useAct();
   const [v, setV] = useState({ categoryId: '', subject: '', description: '', priority: 'MEDIUM' });
   const suggestions = useArticles(v.subject.trim().length >= 4 ? v.subject : undefined);
+  const aiOn = useAiAvailable();
+  const triage = useAiSuggestion<TicketTriageSuggestion>();
+  const categoryName = (id: string | null) =>
+    categories.data?.find((c) => c.id === id)?.name ?? 'no matching category';
   return (
     <>
       <DialogBody className="flex flex-col gap-3">
@@ -124,6 +135,54 @@ function NewTicket({ onDone }: { onDone: (id: string) => void }) {
             }}
           />
         </FormField>
+        {aiOn ? (
+          <div className="flex flex-col gap-2">
+            <div>
+              <AiButton
+                size="xs"
+                pending={triage.pending}
+                onClick={() => {
+                  if (v.subject.trim().length < 3 || !v.description.trim()) {
+                    setError('Write a subject and a description first');
+                    return;
+                  }
+                  void triage
+                    .run(() =>
+                      aiPost<TicketTriageSuggestion>('/ai/helpdesk/triage', {
+                        subject: v.subject,
+                        description: v.description,
+                      }),
+                    )
+                    .then((r) => {
+                      if (!r) return;
+                      setV((cur) => ({
+                        ...cur,
+                        categoryId: r.suggestion.categoryId ?? cur.categoryId,
+                        priority: r.suggestion.priority,
+                      }));
+                    });
+                }}
+              >
+                Suggest category and priority
+              </AiButton>
+            </div>
+            <AiPanel
+              title="Suggested"
+              model={triage.result?.model}
+              error={triage.error}
+              onDismiss={triage.clear}
+            >
+              {triage.result ? (
+                <p>
+                  {categoryName(triage.result.suggestion.categoryId)},{' '}
+                  {label(triage.result.suggestion.priority).toLowerCase()} priority —{' '}
+                  {triage.result.suggestion.reason} The fields above were filled in; change them if
+                  they are wrong.
+                </p>
+              ) : null}
+            </AiPanel>
+          </div>
+        ) : null}
       </DialogBody>
       <DialogFooter>
         <Button
@@ -288,6 +347,8 @@ export function TicketPage() {
   const [reply, setReply] = useState({ body: '', internal: false });
   const [resolution, setResolution] = useState('');
   const [rating, setRating] = useState('');
+  const aiOn = useAiAvailable();
+  const draft = useAiSuggestion<ReplyDraft>();
   if (ticket.isPending)
     return (
       <Page>
@@ -362,6 +423,44 @@ export function TicketPage() {
               </ul>
               {t.can.comment ? (
                 <div className="flex flex-col gap-2">
+                  {aiOn && t.can.work ? (
+                    <div className="flex flex-col gap-2">
+                      <div>
+                        <AiButton
+                          size="xs"
+                          pending={draft.pending}
+                          onClick={() => {
+                            void draft
+                              .run(() =>
+                                aiPost<ReplyDraft>(`/ai/helpdesk/tickets/${id}/reply-draft`),
+                              )
+                              .then((r) => {
+                                if (r) setReply({ body: r.suggestion.reply, internal: false });
+                              });
+                          }}
+                        >
+                          Draft a reply
+                        </AiButton>
+                      </div>
+                      <AiPanel
+                        title="Reply drafted below"
+                        model={draft.result?.model}
+                        error={draft.error}
+                        onDismiss={draft.clear}
+                      >
+                        {draft.result ? (
+                          draft.result.suggestion.sources.length ? (
+                            <p>
+                              Based on:{' '}
+                              {draft.result.suggestion.sources.map((src) => src.title).join(', ')}
+                            </p>
+                          ) : (
+                            <p>No company article matched; check every fact in the draft.</p>
+                          )
+                        ) : null}
+                      </AiPanel>
+                    </div>
+                  ) : null}
                   <Textarea
                     aria-label="Reply"
                     value={reply.body}

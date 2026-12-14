@@ -108,6 +108,7 @@ import { ShiftsPage, TeamAttendancePage } from '@/features/time/team-pages';
 import { NotFoundPage, RouteErrorPage } from './error-pages';
 import { AiSettingsPage, AiUsagePage } from '@/features/ai/ai-admin-pages';
 import { AssistantPage } from '@/features/ai/assistant-page';
+import { InsightsPage } from '@/features/ai/insights-page';
 import { GuestOnly, RequireAuth, RequirePermission } from './guards';
 import { AppShell } from './layout/app-shell';
 import type { RouteHandle } from './layout/header';
@@ -580,6 +581,15 @@ export const routes: RouteObject[] = [
                 element: (
                   <RequirePermission permission={PERMISSIONS.AI_SETTINGS_MANAGE}>
                     <AiSettingsPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'insights',
+                handle: crumb('Workforce insights'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.AI_INSIGHTS_READ}>
+                    <InsightsPage />
                   </RequirePermission>
                 ),
               },

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import type {
+  AiExtractRequest,
+  AiExtractResult,
   AiProvider,
   AiTurnRequest,
   AiTurnResult,
@@ -49,6 +51,7 @@ const turnResponseSchema = z.object({
       z.object({
         message: z.object({
           content: z.string().nullable().optional(),
+          refusal: z.string().nullable().optional(),
           tool_calls: z
             .array(
               z.object({
@@ -105,6 +108,8 @@ export class AiProviderError extends Error {
 export class OpenAiCompatibleProvider implements AiProvider {
   readonly id = 'openai-compatible';
   readonly enabled = true;
+  /** PDFs are not part of the OpenAI-compatible chat format; scanned PDFs need Claude. */
+  readonly readsPdf = false;
   readonly model: string | null;
   readonly dimensions: number;
   private readonly fetchImpl: typeof fetch;
@@ -260,6 +265,65 @@ export class OpenAiCompatibleProvider implements AiProvider {
         messages.push({ role: 'tool', tool_call_id: c.id, content: r.content });
       }
     }
+  }
+
+  /**
+   * One structured-output call (ADR-021) with `response_format: json_schema` (strict). Images go
+   * in as data-URL `image_url` parts. The caller re-validates the output.
+   */
+  async extract(request: AiExtractRequest): Promise<AiExtractResult> {
+    const started = performance.now();
+    const content = request.content.map((p) => {
+      if (p.type === 'text') return { type: 'text', text: p.text };
+      if (p.type === 'image')
+        return {
+          type: 'image_url',
+          image_url: { url: `data:${p.mediaType};base64,${p.data.toString('base64')}` },
+        };
+      throw new AiProviderError('This AI provider cannot read scanned PDFs');
+    });
+    const raw = await this.post(
+      '/chat/completions',
+      {
+        model: this.config.chatModel,
+        messages: [
+          { role: 'system', content: request.system },
+          { role: 'user', content },
+        ],
+        max_tokens: request.maxOutputTokens,
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: request.schemaName, strict: true, schema: request.schema },
+        },
+      },
+      request.signal,
+    );
+    const parsed = turnResponseSchema.safeParse(raw);
+    if (!parsed.success)
+      throw new AiProviderError('AI provider returned an unexpected chat response');
+    const choice = parsed.data.choices[0];
+    const u = parsed.data.usage;
+    const base = {
+      model: parsed.data.model,
+      usage: {
+        inputTokens: u.prompt_tokens ?? 0,
+        outputTokens: u.completion_tokens ?? 0,
+        cacheWriteTokens: 0,
+        cacheReadTokens: 0,
+      },
+      latencyMs: Math.round(performance.now() - started),
+    };
+    const finish = choice?.finish_reason ?? null;
+    if (finish === 'content_filter' || choice?.message.refusal)
+      return { stop: 'REFUSED', output: null, ...base };
+    if (finish === 'length') return { stop: 'MAX_TOKENS', output: null, ...base };
+    let output: unknown;
+    try {
+      output = JSON.parse(choice?.message.content ?? '');
+    } catch {
+      output = null;
+    }
+    return { stop: 'END', output, ...base };
   }
 
   async embed(request: EmbeddingRequest): Promise<EmbeddingResult> {

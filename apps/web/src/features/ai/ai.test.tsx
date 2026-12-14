@@ -119,7 +119,7 @@ describe('HR assistant', () => {
     renderAt('/assistant');
     await user.type(await screen.findByLabelText('Message'), 'Hi');
     expect(screen.getByRole('button', { name: /Send/ })).toBeDisabled();
-    expect(screen.getByText(/2 of 2 messages used today/)).toBeInTheDocument();
+    expect(screen.getByText(/2 of 2 AI requests used today/)).toBeInTheDocument();
   });
 });
 
@@ -157,7 +157,7 @@ describe('AI administration', () => {
     const table = await screen.findByRole('table', { name: 'Indexed sources' });
     expect(within(table).getByText('Remote work')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Turn on AI/ }));
-    await user.clear(screen.getByLabelText(/Messages per person per day/));
+    await user.clear(screen.getByLabelText(/AI requests per person per day/));
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => {
       expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({

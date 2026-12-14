@@ -1,5 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type {
+  AiExtractRequest,
+  AiExtractResult,
   AiProvider,
   AiToolCall,
   AiTurnRequest,
@@ -12,6 +14,7 @@ import type {
 import { AiProviderError } from './openai-compatible.provider.js';
 
 type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+type StreamParams = Parameters<Anthropic['beta']['messages']['stream']>[0];
 
 export interface AnthropicConfig {
   /** Empty: the SDK resolves ANTHROPIC_API_KEY or an `ant auth login` profile. */
@@ -45,6 +48,7 @@ const BETA_BINDING = 'thinking-binding-controls-2026-08-01';
 export class AnthropicProvider implements AiProvider {
   readonly id = 'anthropic';
   readonly enabled = true;
+  readonly readsPdf = true;
   readonly model: string;
   private readonly client: Anthropic;
 
@@ -92,7 +96,7 @@ export class AnthropicProvider implements AiProvider {
   }
 
   private async call(
-    params: ReturnType<AnthropicProvider['params']>,
+    params: StreamParams,
     signal?: AbortSignal,
   ): Promise<Anthropic.Beta.BetaMessage> {
     try {
@@ -140,6 +144,56 @@ export class AnthropicProvider implements AiProvider {
       },
       latencyMs: Math.round(performance.now() - started),
     };
+  }
+
+  /**
+   * One structured-output call (ADR-021): the answer is constrained to `schema` with
+   * `output_config.format`, images and scanned PDFs go in as base64 blocks. The caller re-validates.
+   */
+  async extract(request: AiExtractRequest): Promise<AiExtractResult> {
+    const started = performance.now();
+    const content = request.content.map((p): Anthropic.Beta.BetaContentBlockParam => {
+      if (p.type === 'text') return { type: 'text', text: p.text };
+      if (p.type === 'image')
+        return {
+          type: 'image',
+          source: { type: 'base64', media_type: p.mediaType, data: p.data.toString('base64') },
+        };
+      return {
+        type: 'document',
+        source: { type: 'base64', media_type: 'application/pdf', data: p.data.toString('base64') },
+      };
+    });
+    const betas: Anthropic.Beta.AnthropicBeta[] = [];
+    if (this.config.fallbacks) betas.push(BETA_FALLBACK);
+    const msg = await this.call(
+      {
+        model: this.model,
+        max_tokens: request.maxOutputTokens,
+        system: request.system,
+        messages: [{ role: 'user', content }],
+        thinking: { type: 'adaptive' as const },
+        output_config: {
+          effort: request.effort,
+          format: { type: 'json_schema' as const, schema: request.schema },
+        },
+        ...(this.config.fallbacks ? { fallbacks: 'default' as const } : {}),
+        ...(betas.length ? { betas } : {}),
+      },
+      request.signal,
+    );
+    const usage = usageOf(msg);
+    const base = { model: msg.model, usage, latencyMs: Math.round(performance.now() - started) };
+    // A refusal or a cut-off answer may not match the schema: never parse it.
+    if (msg.stop_reason === 'refusal') return { stop: 'REFUSED', output: null, ...base };
+    if (msg.stop_reason === 'max_tokens') return { stop: 'MAX_TOKENS', output: null, ...base };
+    let output: unknown;
+    try {
+      output = JSON.parse(textOf(msg));
+    } catch {
+      output = null;
+    }
+    return { stop: 'END', output, ...base };
   }
 
   embed(): Promise<EmbeddingResult> {

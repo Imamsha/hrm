@@ -910,3 +910,19 @@ test('the HR assistant explains when no AI provider is configured', async ({ pag
   await expect(page.getByRole('heading', { name: 'AI usage' })).toBeVisible();
   await expect(page.getByLabel('Totals').getByText('Blocked by limits')).toBeVisible();
 });
+
+test('workforce insights show aggregate figures without any AI provider', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Covered on desktop');
+  await registerViaUi(page);
+  await page.goto('/insights');
+  await expect(page.getByRole('heading', { name: 'Workforce insights' })).toBeVisible();
+  const totals = page.getByLabel('Totals');
+  await expect(totals.getByText('Headcount')).toBeVisible();
+  await expect(totals.getByText('0 → 0')).toBeVisible();
+  await expect(page.getByText('Hidden — fewer than 5 people')).toHaveCount(0);
+  // No provider: figures only, no AI summary and no AI buttons elsewhere.
+  await expect(page.getByRole('button', { name: /Explain these figures/ })).toHaveCount(0);
+});

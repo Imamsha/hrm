@@ -4,84 +4,79 @@ _Last updated: 2026-12-14_
 
 ## Current phase
 
-**Phase 12a — AI foundation, HR assistant and policy Q&A: implemented and verified locally,
-awaiting owner approval (not committed).** Design: [ADR-020](docs/architecture/ADR-020-ai-platform-assistant.md).
+**Phase 12b — AI features in the modules and workforce insights: implemented and verified
+locally, awaiting owner approval (not committed).** Design: [ADR-021](docs/architecture/ADR-021-ai-features.md).
 
-- Phases 01–11b: approved and pushed (Phase 11b + demo seed = `b764230`); CI not checked from
-  this machine (no `gh` CLI).
-- Phase 12 was split at owner request: **12a** (this) and **12b** (recruitment AI, document
-  intelligence/OCR, workforce insights, automation).
+- Phases 01–12a: approved and pushed (Phase 12a = `6d4d3ab`); CI not checked from this machine
+  (no `gh` CLI).
+- Owner decisions for 12b: everything in one phase; receipts and scanned documents read by the
+  AI vision model; workforce insights aggregate-only.
 
-**Next phase (after approval):** Phase 12b.
+**Next phase (after approval):** Phase 13 — analytics & reporting.
 
-## Phase 12a verification (2026-12-14)
+## Phase 12b verification (2026-12-14)
 
-| Check                                                     | Result                                                                                                                                    |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm turbo run typecheck lint test build` (11 packages)  | ✅ 37/37 tasks (`--force --concurrency=2`)                                                                                                |
-| `pnpm format:check`                                       | ✅ clean                                                                                                                                  |
-| Unit/component tests                                      | ✅ API 96 · shared-types 3 · validation 97 · api-client 12 · design-tokens 38 · business-rules 128 · ui-web 12 · web 79 · mobile 8 (jest) |
-| Integration tests (real Postgres/Redis/S3/Mailpit)        | ✅ 162 passed (149 earlier + 13 Phase 12a, AI provider = in-process OpenAI-compatible stub)                                               |
-| Migrations                                                | ✅ 15 applied to dev and test; drift check reports no difference                                                                          |
-| Playwright E2E (production build + separate API on :3101) | ✅ 17 passed, 15 skipped by design. New: with no provider configured, the assistant and AI settings explain why, and the usage page opens |
-| Real AI provider                                          | ⏳ not called from this machine (no key); the Anthropic integration is covered by unit tests against the SDK's HTTP stream                |
-| GitHub Actions                                            | ⏳ runs when Phase 12a is pushed                                                                                                          |
+| Check                                                     | Result                                                                                                                                                                             |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm turbo run typecheck lint test build` (11 packages)  | ✅ 37/37 tasks (`--concurrency=2`; at full concurrency the web tests time out on this machine, alone they pass)                                                                    |
+| `pnpm format:check`                                       | ✅ clean                                                                                                                                                                           |
+| Unit/component tests                                      | ✅ API 136 · shared-types 3 · validation 100 · api-client 12 · design-tokens 38 · business-rules 134 · ui-web 12 · web 85 · mobile 8 (jest)                                        |
+| Integration tests (real Postgres/Redis/S3/Mailpit)        | ✅ 175: 174 passed in the full run + the documents suite 6/6 after fixing a flaky test (below); 13 new for Phase 12b, AI provider = in-process OpenAI-compatible stub              |
+| Migrations                                                | ✅ 16 applied to dev and test (`20261215000000_ai_features`: permission only, no tables)                                                                                           |
+| Playwright E2E (production build + separate API on :3101) | ✅ 17 passed, 16 skipped by design, 1 timed out under load (hiring flow, 120 s; passes alone in 13 s). New: Workforce insights shows figures with no AI provider and no AI buttons |
+| Evaluation suite against a real provider                  | ⏳ not run from this machine (no key): `pnpm --filter @hrm/api eval:ai`                                                                                                            |
+| GitHub Actions                                            | ⏳ runs when Phase 12b is pushed                                                                                                                                                   |
 
-## Phase 12a delivered
+## Phase 12b delivered
 
-- **Providers (chosen by the deployment):**
-  - `AI_PROVIDER=anthropic`: Claude through the official SDK (`@anthropic-ai/sdk` 1.14.0,
-    pinned), model `claude-opus-5-5` by default, with prompt caching and automatic fallback when
-    a request is declined.
-  - `AI_PROVIDER=openai-compatible`: any compatible server.
-  - `disabled` (default).
-  - Embeddings come from an optional OpenAI-compatible endpoint; keyword search works without it.
-- **AI settings** (owner, admin): AI is off until an organization turns it on. Settings:
-  messages per person per day, tokens per month, and masking of personal data before it is sent
-  (on by default). A knowledge index view with "Re-index now".
-- **HR assistant** (every role):
-  - answers questions about company policy from published company documents (PDFs with a text
-    layer) and help articles, citing them as [S1] with links;
-  - searches only the documents that person may read;
-  - looks up the person's own profile, leave balances and requests, today's attendance, pending
-    approvals, team and helpdesk tickets. It is read-only and uses the same permissions as the
-    screens.
-- **Safety:**
-  - every tool result is treated as untrusted data;
-  - personal data is masked;
-  - conversations are visible to their author only;
-  - every tool call is logged;
-  - messages, usage and tool calls cannot be edited.
-- **Usage & cost** (owner, admin, finance): calls, tokens and estimated cost by feature, person
-  and day, with limited, refused and failed counts. Prices are configuration
-  (`AI_PRICE_*_PER_MTOK`); nothing is hard-coded.
+Every feature returns a **suggestion** that the person checks; nothing is saved until they save
+it through the normal form. Buttons appear only when a provider is configured and the
+organization has turned AI on. Every call counts toward the person's daily AI requests.
 
-## Assumptions (recorded in ADR-020; the owner may override)
+- **Recruitment:**
+  - "Fill from a résumé" on _Add a candidate_: name, company, title, experience, location and
+    skills. E-mail and phone are read on our side and never sent.
+  - "Match notes" on an application: requirements shown and not shown, strengths and interview
+    questions. **No score, ranking or recommendation.**
+  - "Draft description with AI" on _New job opening_, in inclusive language.
+- **Expenses:** "Fill from a receipt (AI)" on each claim item: photo or PDF → merchant, date,
+  currency, amount, description and one of your categories, with warnings ("two totals").
+- **Helpdesk:** "Suggest category and priority" when raising a ticket (confidential categories are
+  never suggested); "Draft a reply" for agents, grounded in help articles and documents they may
+  read, without internal notes.
+- **Performance:** "Check my writing" on the overall review comment (vague, personality-based,
+  biased or harsh wording, and a clearer version); "Suggest goals" on _New goal_.
+- **Engagement:** "Find themes" in a closed survey's written answers, once it has its minimum
+  number of responses. Only the answer text is sent; examples are paraphrased.
+- **Workforce insights** (new page, owner/admin/HR admin, `ai.insights.read`): headcount,
+  joiners, leavers, attrition, leave days per person, by department, hiring funnel and helpdesk
+  times for a date range. **Works without AI.** Departments under 5 people are merged into
+  "Other" and hidden if still too small. Optional "Explain these figures" AI summary from the
+  aggregates only.
+- **Evaluation suite:** 32 fictional golden cases across the ten tasks
+  (`apps/api/evals/*.jsonl`), run by hand with `pnpm --filter @hrm/api eval:ai`; contract tests
+  in CI.
+- "Messages per day" is now "AI requests per person per day" (assistant + suggestions).
 
-1. AI is off for every organization until an administrator turns it on.
-2. The assistant is read-only. It never changes data or makes employment decisions.
-3. Personal data is masked before any provider call unless an organization turns masking off.
-4. Conversations are private to their author: administrators see usage, not content.
-5. 50 messages per person per day by default; no monthly token limit unless one is set.
-6. Answers arrive whole (no word-by-word streaming) in 12a.
-7. Only PDFs with a text layer and help articles are indexed; scanned PDFs need OCR (12b).
+## Assumptions (recorded in ADR-021; the owner may override)
 
-## Issues found and fixed during Phase 12a
+1. AI suggestions are never stored; only usage metering is kept.
+2. Receipt images and scanned PDFs are sent to the provider unmasked (an image cannot be
+   masked). PDFs with a text layer are sent as masked text.
+3. Survey themes need a closed survey with at least its minimum group of responses.
+4. Insights show one date range, by department only; more filters come with Phase 13.
+5. Effort is low for reading/classifying tasks and medium for writing tasks.
+6. Scanned PDFs need `AI_PROVIDER=anthropic`; with an OpenAI-compatible provider users are asked
+   for a photo instead.
 
-1. **Rejected calls were not kept on record:** the limit check wrote its `LIMITED` usage row
-   inside the transaction it then aborted. It now runs in its own transaction (found by the
-   integration test).
-2. **Tool inputs could break the audit write:** masking the serialised input could turn a long
-   number into a bare `[NUMBER]`, which is invalid JSON. Masking now works value by value.
-3. **Overlapping index runs** (a settings change and the sweep) could duplicate passages. Each
-   source is now rewritten under an advisory lock (tested with two concurrent runs).
-4. The provider transcript was first stored as `jsonb`, which reorders keys and would have broken
-   the verbatim replay Claude requires. It is stored as `TEXT`.
-5. Citations gained the marker (`ref`) so the UI can match "[S2]" in an answer to its source, and
-   the grouped form "[S1, S2]" is recognised.
-6. **A date-dependent Phase 11a test** (`workflows.int.test.ts`) requested leave about three
-   weeks ahead; from mid-December that lands in a leave year not yet accrued, so it failed today.
-   It now uses the next Monday and credits the balance if that is in the next year.
+## Issues found and fixed during Phase 12b
+
+1. **Flaky Phase 11a test:** `documents.int.test.ts` read the acceptance code as "the first
+   six-digit number" in the e-mail. When a test organization's random name suffix was all digits
+   (about 1 in 16 runs), it read the name. It now reads the code from its own line.
+2. ADR-021 described insight inputs (overtime, absence) that were not built; corrected to what is
+   computed.
+3. Lint: needless initialisers in the providers' JSON parsing; a test helper's unbound method.
 
 ## Known issues and risks
 
@@ -122,17 +117,19 @@ awaiting owner approval (not committed).** Design: [ADR-020](docs/architecture/A
 | 20261127000000_workflows_documents                | ✅  | ✅   |
 | 20261128000000_helpdesk_separation_compliance     | ✅  | ✅   |
 | 20261214000000_ai_platform                        | ✅  | ✅   |
+| 20261215000000_ai_features                        | ✅  | ✅   |
 
 ## Next recommended task
 
-1. Owner reviews Phase 12a:
-   - set `AI_PROVIDER=anthropic` in `.env`, then run `ant auth login` (or set
-     `ANTHROPIC_API_KEY`), and restart `pnpm dev`;
-   - as owner, open **AI settings** and turn AI on; publish a policy PDF under **Company
-     documents** or an article in **Knowledge base**, then press "Re-index now";
-   - ask the **HR assistant** a policy question and a personal one ("How much casual leave do I
-     have?"); sign in as an employee from the demo data and compare;
-   - check **AI usage**. Set `AI_PRICE_*_PER_MTOK` to your provider's current prices to see
-     cost.
+1. Owner reviews Phase 12b:
+   - with `AI_PROVIDER=anthropic` (then `ant auth login` or `ANTHROPIC_API_KEY`) and AI turned on
+     under **AI settings**, try: _Recruitment → Candidates → Add_ → "Fill from a résumé";
+     an application → "Write match notes"; _New job opening_ → "Draft description with AI";
+     _My expenses → New claim_ → "Fill from a receipt (AI)" with a receipt photo; _Helpdesk →
+     New ticket_ → "Suggest category and priority"; as an agent, "Draft a reply"; a review's
+     overall comment → "Check my writing"; _Goals → New goal_ → "Suggest goals"; a closed survey
+     → Results → "Find themes";
+   - open **Workforce insights** (works with AI off) and "Explain these figures";
+   - optionally run `pnpm --filter @hrm/api eval:ai` (real calls, costs tokens).
 2. Confirm or override the assumptions above.
-3. On approval: commit and push Phase 12a, then start Phase 12b.
+3. On approval: commit and push Phase 12b, then start Phase 13.

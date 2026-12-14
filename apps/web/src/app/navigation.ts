@@ -3,6 +3,7 @@ import {
   Activity,
   Bot,
   ChartColumn,
+  ChartLine,
   Sparkles,
   BookMarked,
   DoorOpen,
@@ -419,6 +420,12 @@ export const navigation: NavSection[] = [
         to: '/assistant',
         icon: Bot,
         permission: PERMISSIONS.AI_ASSISTANT_USE,
+      },
+      {
+        label: 'Workforce insights',
+        to: '/insights',
+        icon: ChartLine,
+        permission: PERMISSIONS.AI_INSIGHTS_READ,
       },
       {
         label: 'AI settings',

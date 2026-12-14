@@ -65,6 +65,50 @@ All users share the password `Demo-Pass-2026`:
   seeded**; configure them under Payroll with sourced values.
 - Invitation e-mails are in Mailpit (http://localhost:8025).
 
+## What is covered (Phase 12b)
+
+No test calls a real AI provider. Integration tests use an in-process OpenAI-compatible stub
+that answers structured-output requests with scripted JSON.
+
+- **business-rules:** `insights.test.ts` (attrition, small departments merged into "Other" and
+  hidden when still too small, hire rate, median resolution); `ai.test.ts` adds contact-detail
+  finding and masking for résumés.
+- **validation** (`ai.test.ts`): job-draft brief (experience range), triage, writing check
+  length, goal-idea notes, insights range (at most a year).
+- **API unit:**
+  - `modules/ai-tasks/ai-tasks.test.ts` (34 tests): every task's model-facing schema passes the
+    structured-output rules; every task has well-formed evaluation cases whose checks name real
+    output fields; the task runner returns validated suggestions, meters them under the task id
+    and turns refusals, cut-off answers, invalid output and provider failures into 503; PDF text
+    is masked and wrapped, images are sent as images, scans need a provider that reads PDFs;
+  - `modules/ai/providers.test.ts`: `extract()` for Anthropic (structured output, effort, image
+    and PDF blocks, fallbacks, refusal and `max_tokens` never parsed) and OpenAI-compatible
+    (strict `json_schema`, image data URLs, refusals, content filter, length, no PDFs).
+- **integration** (`ai-features.int.test.ts`, 13 tests): 403 until opt-in while insight figures
+  still work; triage never offers a confidential category and masks e-mail; reply drafts for
+  agents only, without internal notes, unknown references dropped; receipts as images and as PDF
+  text, invalid output and refusals rejected and metered; résumés parsed with e-mail and phone
+  never sent, stored résumés audited; match notes without a score; job drafts; writing check and
+  goal ideas; survey themes only for closed surveys with enough responses, sending answer text
+  only; insights hide small groups and the narrative sees aggregates only; AI requests count
+  toward the daily limit; tenant isolation.
+- **web** (`features/ai/ai-features.test.tsx`, 6 tests): insights figures, hidden groups and the
+  menu entry; the AI summary; triage filling category and priority; no AI button when AI is off;
+  receipt upload filling only the fields found.
+
+### Evaluation suite (manual, costs tokens)
+
+Golden cases live in `apps/api/evals/<task id>.jsonl` (fictional data). Run them against the
+provider configured in `.env` before changing a prompt, schema, model or provider:
+
+```
+pnpm --filter @hrm/api eval:ai                      # all tasks
+pnpm --filter @hrm/api eval:ai helpdesk.triage      # one task
+```
+
+It builds the API, prints each case per task and prompt version with token totals, and exits
+non-zero when a case fails. CI only runs the contract tests above.
+
 ## What is covered (Phase 12a)
 
 No test calls a real AI provider. The integration suite runs an in-process OpenAI-compatible HTTP

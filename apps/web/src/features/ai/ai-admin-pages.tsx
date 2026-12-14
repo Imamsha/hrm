@@ -79,8 +79,8 @@ function SettingsForm({ initial }: { initial: AiSettings }) {
       </label>
       <FormGrid>
         <FormField
-          label="Messages per person per day"
-          description="Leave empty for no daily limit."
+          label="AI requests per person per day"
+          description="Assistant messages and AI suggestions in the modules. Leave empty for no daily limit."
         >
           <Input
             inputMode="numeric"

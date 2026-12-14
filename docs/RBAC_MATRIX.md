@@ -99,6 +99,7 @@ other tenants → 404/400).
 | `ai.assistant.use`                | Use the HR assistant (own conversations only) (Phase 12a)                                                          |
 | `ai.settings.manage`              | Turn AI on/off, limits, PII masking, knowledge index (Phase 12a)                                                   |
 | `ai.usage.read`                   | AI usage and cost reports (Phase 12a)                                                                              |
+| `ai.insights.read`                | Workforce insights (aggregates only) and their AI summary (Phase 12b)                                              |
 | `users.member.read`               | View members (and pending invitations)                                                                             |
 | `users.member.invite`             | Invite people, revoke invitations                                                                                  |
 | `users.member.update`             | Suspend/reactivate members, change role assignments                                                                |
@@ -354,6 +355,20 @@ The assistant never widens access: each tool re-checks the permission it needs o
 runs the module's own service as the caller (scopes, RLS). Knowledge search covers only published
 documents the caller may read (library audience rules) and published help articles. Conversations
 are readable by their author only — not by administrators.
+
+### Phase 12b role grants
+
+| Permission       | Owner | Admin | HR admin | Finance | Manager | Employee |
+| ---------------- | :---: | :---: | :------: | :-----: | :-----: | :------: |
+| ai.insights.read |   ✓   |   ✓   |    ✓     |         |         |          |
+
+AI suggestions inside the modules use the permission of the screen they help (see
+`API_DOCUMENTATION.md`): résumé parsing needs `recruitment.candidate.manage`, match notes
+`recruitment.candidate.read`, job drafts `recruitment.opening.manage`, survey themes
+`engagement.survey.manage`; receipt reading, ticket triage, the writing check and goal ideas
+need `employees.self.access`. Reply drafts are for agents who can work the ticket (helpdesk
+membership rules, confidential categories included). Every call also needs AI turned on for the
+organization and counts toward its limits.
 
 ## Access scopes
 

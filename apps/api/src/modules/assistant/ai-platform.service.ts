@@ -29,7 +29,25 @@ import { AuditService } from '../audit/audit.service.js';
 
 export const DEFAULT_DAILY_MESSAGES = 50;
 
-export type AiFeature = 'assistant' | 'knowledge-index' | 'knowledge-search';
+/** Background features that a person did not ask for: they do not count toward daily limits. */
+export const BACKGROUND_FEATURES = ['knowledge-index', 'knowledge-search'] as const;
+
+/** Phase 12b AI tasks (ADR-021), metered under their own feature name. */
+export const AI_TASK_LABELS = {
+  'recruitment.resume-parse': 'Résumé parsing',
+  'recruitment.match': 'Candidate match notes',
+  'recruitment.job-draft': 'Job description drafts',
+  'expenses.receipt-read': 'Receipt reading',
+  'helpdesk.triage': 'Ticket triage',
+  'helpdesk.reply-draft': 'Reply drafts',
+  'performance.writing-check': 'Writing check',
+  'performance.goal-ideas': 'Goal ideas',
+  'engagement.survey-themes': 'Survey themes',
+  'insights.narrative': 'Workforce insights',
+} as const;
+export type AiTaskId = keyof typeof AI_TASK_LABELS;
+
+export type AiFeature = 'assistant' | (typeof BACKGROUND_FEATURES)[number] | AiTaskId;
 export type AiOutcomeValue = 'OK' | 'REFUSED' | 'ERROR' | 'LIMITED';
 
 export interface UsageEntry {
@@ -124,7 +142,8 @@ export class AiPlatformService {
     return tx.aiUsage.count({
       where: {
         userId,
-        feature: 'assistant',
+        // Every request a person makes counts: assistant messages and AI tasks (ADR-021).
+        feature: { notIn: [...BACKGROUND_FEATURES] },
         outcome: { not: 'LIMITED' },
         createdAt: { gte: periodStarts().day },
       },
@@ -153,7 +172,10 @@ export class AiPlatformService {
    * reached. Runs in its own transactions so a limit hit is recorded (outcome LIMITED) and kept
    * even though the request then fails; call it before opening the caller's transaction.
    */
-  async assertCanCall(principal: AuthPrincipal): Promise<AiSettings> {
+  async assertCanCall(
+    principal: AuthPrincipal,
+    feature: Exclude<AiFeature, (typeof BACKGROUND_FEATURES)[number]> = 'assistant',
+  ): Promise<AiSettings> {
     if (!this.provider.enabled)
       throw AppException.serviceUnavailable('AI features are not configured for this deployment');
     const { settings: s, hit } = await this.prisma.withTenant(async (tx) => {
@@ -190,7 +212,7 @@ export class AiPlatformService {
         this.record(tx, {
           organizationId: principal.organizationId ?? '',
           userId: principal.userId,
-          feature: 'assistant',
+          feature,
           provider: this.provider.id,
           model: this.provider.model ?? '',
           outcome: 'LIMITED',
@@ -198,7 +220,7 @@ export class AiPlatformService {
       );
       throw AppException.tooManyRequests(
         hit === 'DAILY_MESSAGES'
-          ? `You have used your ${String(s.dailyMessageLimit)} assistant messages for today. Try again tomorrow.`
+          ? `You have used your ${String(s.dailyMessageLimit)} AI requests for today. Try again tomorrow.`
           : 'Your organization has reached its monthly AI limit. Ask an administrator.',
       );
     }
@@ -332,11 +354,14 @@ export class AiPlatformService {
         byFeature: group(
           (r) => r.feature,
           (k) =>
-            ({
-              assistant: 'HR assistant',
-              'knowledge-index': 'Knowledge indexing',
-              'knowledge-search': 'Knowledge search',
-            })[k] ?? k,
+            (
+              ({
+                assistant: 'HR assistant',
+                'knowledge-index': 'Knowledge indexing',
+                'knowledge-search': 'Knowledge search',
+                ...AI_TASK_LABELS,
+              }) as Record<string, string>
+            )[k] ?? k,
         ),
         byUser: group(
           (r) => r.userId ?? 'system',

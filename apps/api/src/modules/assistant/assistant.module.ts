@@ -82,6 +82,6 @@ export class KnowledgeIndexProcessor extends WorkerHost implements OnApplication
     AssistantService,
     KnowledgeIndexProcessor,
   ],
-  exports: [AiPlatformService],
+  exports: [AiPlatformService, KnowledgeService],
 })
 export class AssistantModule {}

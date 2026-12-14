@@ -1,4 +1,9 @@
-import type { ApplicationStageValue, EmployeeDetails, InterviewItem } from '@hrm/shared-types';
+import type {
+  ApplicationStageValue,
+  CandidateMatchInsight,
+  EmployeeDetails,
+  InterviewItem,
+} from '@hrm/shared-types';
 import { PERMISSIONS } from '@hrm/shared-types';
 import {
   Alert,
@@ -27,6 +32,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
 import { Page, PageHeader } from '@/app/layout/page';
+import { aiPost, useAiAvailable, useAiSuggestion } from '@/features/ai/ai-api';
+import { AiButton, AiPanel, BulletList } from '@/features/ai/ai-suggest';
 import { usePermission } from '@/features/auth/auth-store';
 import type { RefRow } from '@/features/structure/api';
 import type { FieldDef } from '@/features/structure/entity-payload';
@@ -283,12 +290,57 @@ function Interviews({ items }: { items: InterviewItem[] }) {
 
 type DialogKind = 'stage' | 'assessment' | 'interview' | 'offer' | 'hire' | null;
 
+/** Evidence-based notes comparing the candidate with the opening (Phase 12b): no score. */
+function MatchNotes({ applicationId }: { applicationId: string }) {
+  const ai = useAiSuggestion<CandidateMatchInsight>();
+  const m = ai.result?.suggestion;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Match notes</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        <p className="text-muted-foreground">
+          AI compares the résumé and profile with the opening's requirements. It never scores or
+          ranks candidates; decisions stay with the panel.
+        </p>
+        <div>
+          <AiButton
+            pending={ai.pending}
+            onClick={() => {
+              void ai.run(() =>
+                aiPost<CandidateMatchInsight>(
+                  `/ai/recruitment/applications/${applicationId}/match`,
+                ),
+              );
+            }}
+          >
+            {m ? 'Write again' : 'Write match notes'}
+          </AiButton>
+        </div>
+        <AiPanel title="Match notes" model={ai.result?.model} error={ai.error}>
+          {m ? (
+            <>
+              <p>{m.summary}</p>
+              <BulletList label="Requirements shown" items={m.matchedSkills} />
+              <BulletList label="Not shown in the material" items={m.missingSkills} />
+              <BulletList label="Strengths" items={m.strengths} />
+              <BulletList label="Questions to ask" items={m.interviewQuestions} />
+            </>
+          ) : null}
+        </AiPanel>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function ApplicationPage() {
   const { id = '' } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canManage = usePermission(P.RECRUITMENT_CANDIDATE_MANAGE);
   const canOffer = usePermission(P.RECRUITMENT_OFFER_MANAGE);
+  const aiOn = useAiAvailable();
   const app = useApplication(id);
   const templates = useTemplates(canOffer);
   const [dialog, setDialog] = useState<DialogKind>(null);
@@ -381,6 +433,7 @@ export function ApplicationPage() {
       ) : null}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_22rem]">
         <div className="flex flex-col gap-4">
+          {aiOn ? <MatchNotes applicationId={a.id} /> : null}
           <Card>
             <CardHeader>
               <CardTitle>Interviews</CardTitle>

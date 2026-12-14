@@ -220,3 +220,30 @@ export function aiLimitHit(usage: {
     return 'MONTHLY_TOKENS';
   return null;
 }
+
+// ---------------------------------------------------------------------------------- contact details
+
+/** Phone numbers in any common international layout (10–15 digits). */
+const ANY_PHONE = /(?:\+\d{1,3}[ .-]?)?(?:\(\d{1,4}\)[ .-]?)?\d[\d .-]{7,16}\d/g;
+const phoneDigits = (m: string) => m.replace(/\D/g, '').length;
+
+/**
+ * The first e-mail address and phone number in a document (résumés): found locally so they
+ * never have to be sent to an AI provider (ADR-021).
+ */
+export function findContactDetails(text: string): { email: string | null; phone: string | null } {
+  const email = new RegExp(EMAIL.source, 'i').exec(text)?.[0] ?? null;
+  const phone =
+    [...text.matchAll(ANY_PHONE)]
+      .map((m) => m[0].trim())
+      .find((m) => phoneDigits(m) >= 10 && phoneDigits(m) <= 15) ?? null;
+  return { email: email?.toLowerCase() ?? null, phone };
+}
+
+/** `redactPii` plus phone numbers in any international layout. */
+export function maskContactDetails(text: string): string {
+  const phones = text.replace(ANY_PHONE, (m) =>
+    phoneDigits(m) >= 10 && phoneDigits(m) <= 15 ? '[PHONE]' : m,
+  );
+  return redactPii(phones).text;
+}

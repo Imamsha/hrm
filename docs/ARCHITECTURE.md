@@ -57,6 +57,7 @@ infrastructure/    database (PrismaService.withTenant), redis, queue (BullMQ, te
 modules/health     liveness / dependency report / readiness
 modules/ai         provider abstraction (Anthropic, OpenAI-compatible, disabled), pgvector helpers
 modules/assistant  AI settings, metering, knowledge index (RAG) and the HR assistant (Phase 12a)
+modules/ai-tasks   AI suggestions in the modules, workforce insights, evaluation suite (Phase 12b)
 ```
 
 Business modules (`modules/<name>`) are added per phase with module, controller, service,
@@ -334,7 +335,26 @@ See ADR-012.
   provider-native transcript of each finished turn is stored verbatim (TEXT) and replayed
   append-only. Messages, usage and tool calls are append-only.
 
-## 23. ADR index
+## 23. AI features in the modules (Phase 12b)
+
+- `AiFeaturesModule` (`modules/ai-tasks`): a task registry (`tasks.ts`: prompt, prompt version,
+  effort, output cap, Zod output schema), `AiTaskService` (opt-in and limits, one
+  structured-output call through `AiProvider.extract()`, full Zod re-validation, metering),
+  `AiFeaturesService` (one method per feature, each checking access to the record through the
+  owning module's rules) and `InsightsService`.
+- The model receives a simplified JSON schema derived from the Zod schema (`model-schema.ts`);
+  the answer is always re-validated with the full schema. Declined, cut-off or invalid answers
+  return 503 and nothing is shown.
+- Documents: PDFs with a text layer are sent as masked text; scanned PDFs go to Claude as
+  `document` blocks; images go to the vision model. Résumé e-mail and phone are extracted
+  locally and masked before sending.
+- Suggestions are never stored; the person saves through the module's normal endpoint.
+- Workforce insights are computed in code from aggregates with a minimum group of 5
+  (`@hrm/business-rules/insights`); the AI narrative only sees those aggregates.
+- Evaluation suite: golden cases in `apps/api/evals/<task>.jsonl`, run by hand with
+  `pnpm --filter @hrm/api eval:ai`; contract tests in CI.
+
+## 24. ADR index
 
 | ADR                                                                     | Title                                                             |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -358,3 +378,4 @@ See ADR-012.
 | [018](architecture/ADR-018-workflows-and-documents.md)                  | Workflow engine, documents and e-acceptance                       |
 | [019](architecture/ADR-019-helpdesk-separation-compliance.md)           | Helpdesk, separation & offboarding, compliance                    |
 | [020](architecture/ADR-020-ai-platform-assistant.md)                    | AI platform and HR assistant                                      |
+| [021](architecture/ADR-021-ai-features.md)                              | AI features in the modules                                        |

@@ -1,5 +1,6 @@
 import { AppException } from '../../../common/http/app.exception.js';
 import type {
+  AiExtractResult,
   AiProvider,
   AiTurnResult,
   ChatResult,
@@ -15,6 +16,7 @@ export class DisabledAiProvider implements AiProvider {
   readonly id = 'disabled';
   readonly enabled = false;
   readonly model = null;
+  readonly readsPdf = false;
 
   chat(): Promise<ChatResult> {
     return Promise.reject(notConfigured());
@@ -25,6 +27,10 @@ export class DisabledAiProvider implements AiProvider {
   }
 
   runTurn(): Promise<AiTurnResult> {
+    return Promise.reject(notConfigured());
+  }
+
+  extract(): Promise<AiExtractResult> {
     return Promise.reject(notConfigured());
   }
 }

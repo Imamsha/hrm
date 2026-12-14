@@ -356,6 +356,9 @@ off until an administrator turns it on; nothing is seeded.
 | `knowledge_sources` | org + source type (LIBRARY_DOCUMENT/KB_ARTICLE) + source id UNIQUE, title, fingerprint (version or update time), status INDEXED/NO_TEXT/FAILED, chunk count, embedding model, error                                             |
 | `knowledge_chunks`  | source (cascade delete) + chunk index UNIQUE, content, `embedding vector` (untyped, dimension checked at query time), embedding model; GIN full-text index `knowledge_chunks_fts_idx` (english)                                 |
 
+Phase 12b (ADR-021) adds **no tables**: AI suggestions are never stored. Each call is one
+`ai_usage` row (feature = task id such as `expenses.receipt-read`, with its prompt version).
+
 ## Migrations
 
 | Migration                                           | Contents                                                                                                                                                                                                                                                                                             |
@@ -373,10 +376,11 @@ off until an administrator turns it on; nothing is seeded.
 | `20261127000000_workflows_documents`                | Phase 11a tables above, instance/task/document/signer guards, one active workflow per process, one pending approval per request, append-only versions and acknowledgements, `app.signer_token_tenant`, `app.tenants_with_overdue_workflow_tasks`, RLS on 11 tables, 5 permissions seeded and granted |
 | `20261128000000_helpdesk_separation_compliance`     | Phase 11b tables above, `RESIGNATION` workflow process, ticket/resignation/case/clearance/task guards, one pending resignation and one open separation per employee, append-only histories, `app.tenants_with_breached_tickets`, RLS on 17 tables, 7 permissions seeded and granted                  |
 | `20261214000000_ai_platform`                        | Phase 12a tables above, CHECKs on limits/counts/tokens, full-text GIN index, append-only messages/usage/tool calls, `app.tenants_with_ai_enabled` (sweep), RLS on 7 tables, 3 permissions seeded and granted                                                                                         |
+| `20261215000000_ai_features`                        | Phase 12b: no tables; permission `ai.insights.read` seeded and granted to existing owner, admin and HR admin roles                                                                                                                                                                                   |
 | `20261118000000_employee_management`                | Phase 04 tables and enums above, btree_gist exclusion, append-only history, CHECKs, partial unique indexes, triggers, RLS on 13 tables, DELETE revoked on employees/history, 11 permissions granted to existing system roles                                                                         |
 | `20261117000000_organization_structure`             | Phase 03 tables and enums above, CHECKs, partial unique indexes, integrity triggers, RLS on all 13 tables, 6 permissions seeded and granted to existing system roles                                                                                                                                 |
 
-Status (2026-12-14): all fifteen migrations applied to `hrm` and `hrm_test` (PostgreSQL 17.12,
+Status (2026-12-14): all sixteen migrations applied to `hrm` and `hrm_test` (PostgreSQL 17.12,
 pgvector 0.8.7); `prisma migrate diff --from-config-datasource --to-schema --exit-code` reports
 **no drift**. The integration-test global setup and CI repeat both checks.
 

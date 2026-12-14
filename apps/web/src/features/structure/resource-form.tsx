@@ -12,7 +12,7 @@ import {
   Textarea,
 } from '@hrm/ui-web';
 import { type QueryKey, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import { applyServerErrors } from '@/lib/forms';
@@ -84,6 +84,8 @@ export interface ResourceFormProps {
   extra?: Record<string, unknown>;
   /** Reshapes the flat form body (e.g. into nested objects) before validation and submit. */
   transform?: (body: Record<string, unknown>) => Record<string, unknown>;
+  /** Rendered above the fields with the current values and a setter (e.g. AI pre-fill). */
+  toolbar?: (form: { values: FormValues; fill: (patch: FormValues) => void }) => ReactNode;
 }
 
 /**
@@ -102,6 +104,7 @@ export function ResourceForm({
   statusOptions,
   extra,
   transform,
+  toolbar,
 }: ResourceFormProps) {
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
@@ -152,6 +155,17 @@ export function ResourceForm({
     <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => void onSubmit(e)}>
       <DialogBody className="flex flex-col gap-4">
         {formError ? <Alert tone="destructive">{formError}</Alert> : null}
+        {toolbar
+          ? toolbar({
+              values,
+              fill: (patch) => {
+                for (const [k, v] of Object.entries(patch)) {
+                  form.setValue(k, v, { shouldDirty: true });
+                  form.clearErrors(k);
+                }
+              },
+            })
+          : null}
         <FormGrid columns={2}>
           {visible.map((f, i) => {
             const locked = editing && f.createOnly;

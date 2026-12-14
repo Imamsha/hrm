@@ -1,4 +1,9 @@
-import type { ExpenseCategoryItem, ExpenseClaimDetails, ExpenseClaimItem } from '@hrm/shared-types';
+import type {
+  ExpenseCategoryItem,
+  ExpenseClaimDetails,
+  ExpenseClaimItem,
+  ReceiptSuggestion,
+} from '@hrm/shared-types';
 import { PERMISSIONS } from '@hrm/shared-types';
 import {
   Alert,
@@ -38,6 +43,8 @@ import { Paperclip, Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Page, PageHeader } from '@/app/layout/page';
+import { aiUpload, useAiAvailable, useAiSuggestion } from '@/features/ai/ai-api';
+import { AiPanel } from '@/features/ai/ai-suggest';
 import { usePermission } from '@/features/auth/auth-store';
 import { authorizedFetch, saveDownload } from '@/features/recruitment/recruit-api';
 import type { FieldDef } from '@/features/structure/entity-payload';
@@ -183,6 +190,68 @@ const blankRow = (currency: string): Row => ({
   justification: '',
 });
 
+/** Reads a receipt photo or PDF with the AI vision model and fills the item (Phase 12b). */
+function ReceiptReader({ onFill }: { onFill: (patch: Partial<Row>) => void }) {
+  const ai = useAiSuggestion<ReceiptSuggestion>();
+  const s = ai.result?.suggestion;
+  return (
+    <div className="flex flex-col gap-2 md:col-span-6">
+      <label className="w-fit cursor-pointer text-sm text-primary hover:underline">
+        {ai.pending ? 'Reading the receipt…' : 'Fill from a receipt (AI)'}
+        <input
+          type="file"
+          className="sr-only"
+          aria-label="Read a receipt with AI"
+          accept="image/png,image/jpeg,image/webp,application/pdf"
+          disabled={ai.pending}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            void ai
+              .run(() => aiUpload<ReceiptSuggestion>('/ai/expenses/receipt-read', f))
+              .then((r) => {
+                if (!r) return;
+                const x = r.suggestion;
+                const patch: Partial<Row> = {};
+                if (x.categoryId) patch.categoryId = x.categoryId;
+                if (x.date) patch.date = x.date;
+                if (x.currency) patch.currency = x.currency;
+                if (x.amount) patch.originalAmount = x.amount;
+                if (x.description) patch.description = x.description;
+                if (x.merchant) patch.merchant = x.merchant;
+                onFill(patch);
+              });
+          }}
+        />
+      </label>
+      <AiPanel
+        title="Filled from the receipt"
+        model={ai.result?.model}
+        error={ai.error}
+        onDismiss={ai.clear}
+      >
+        {s ? (
+          <>
+            <p>
+              Only the fields the receipt showed were filled
+              {s.categoryId ? '' : '; choose the category yourself'}. Attach the receipt to the item
+              after saving.
+            </p>
+            {s.notes.length ? (
+              <ul className="list-disc pl-5" aria-label="Receipt notes">
+                {s.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        ) : null}
+      </AiPanel>
+    </div>
+  );
+}
+
 function ClaimEditor({
   claim,
   categories,
@@ -233,6 +302,7 @@ function ClaimEditor({
     .filter((c) => c.status === 'ACTIVE')
     .map((c) => ({ value: c.id, label: c.name }));
   const approvedTrips = (trips.data?.items ?? []).filter((t) => t.status === 'APPROVED');
+  const aiOn = useAiAvailable();
   return (
     <Card>
       <CardHeader>
@@ -359,6 +429,13 @@ function ClaimEditor({
                 }}
               />
             </FormField>
+            {aiOn ? (
+              <ReceiptReader
+                onFill={(patch) => {
+                  set(i, patch);
+                }}
+              />
+            ) : null}
             <div className="flex items-end justify-end">
               <Button
                 variant="ghost"

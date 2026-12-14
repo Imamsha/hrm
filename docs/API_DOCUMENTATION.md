@@ -482,6 +482,30 @@ whole (no streaming to the browser).
 | GET        | `/ai/conversations/:id`                                            | yours only (others get 404): messages with status, citations [{ref, sourceType, sourceId, title}], tools used; canContinue                      |
 | POST       | `/ai/conversations/:id/messages` · `/ai/conversations/:id/archive` | **message**; 409 when the conversation is full (40 messages) or used another provider                                                           |
 
+## AI features in the modules (Phase 12b)
+
+Model: [ADR-021](architecture/ADR-021-ai-features.md). Every endpoint returns a **suggestion**
+`{ suggestion, model, promptVersion }` and saves nothing; the user saves through the module's
+normal endpoint. Same 503 / 403 / 429 rules as the assistant (the daily limit counts assistant
+messages and these requests). An answer that is declined, cut off or outside the task's schema
+returns 503 and is metered as `REFUSED` or `ERROR`. Uploads are multipart `file` (PDF, PNG, JPEG
+or WebP, at most 10 MB). PDFs with a text layer are sent as text; scanned PDFs need
+`AI_PROVIDER=anthropic` (otherwise 400 asking for a photo).
+
+| Method | Path                                     | Access                                            | Suggestion                                                                                                                                                                                                                   |
+| ------ | ---------------------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/ai/recruitment/resume-parse`           | `recruitment.candidate.manage`                    | multipart `file` **or** field `candidateId` (stored résumé, audited): name, company, title, experience months, location, skills, summary; e-mail and phone found locally (never sent)                                        |
+| POST   | `/ai/recruitment/applications/:id/match` | `recruitment.candidate.read`                      | summary, matched skills, missing skills, strengths, interview questions — **no score**                                                                                                                                       |
+| POST   | `/ai/recruitment/job-draft`              | `recruitment.opening.manage`                      | body **title**, departmentId, employmentType, experienceMin/MaxYears, notes → description, requirements                                                                                                                      |
+| POST   | `/ai/expenses/receipt-read`              | `employees.self.access`                           | multipart `file` → merchant, date, currency, amount (decimal string), description, categoryId (active categories only), notes                                                                                                |
+| POST   | `/ai/helpdesk/triage`                    | `employees.self.access`                           | body **subject, description** → categoryId (never a confidential category), priority, reason                                                                                                                                 |
+| POST   | `/ai/helpdesk/tickets/:id/reply-draft`   | agents who can work the ticket (403 otherwise)    | reply and the sources used; internal notes are not sent                                                                                                                                                                      |
+| POST   | `/ai/performance/writing-check`          | `employees.self.access`                           | body **text** (20–5000) → rewrite and flags (VAGUE, PERSONALITY, BIAS, TONE) with excerpt and reason                                                                                                                         |
+| POST   | `/ai/performance/goal-ideas`             | `employees.self.access` (with an employee record) | body notes → 1–5 ideas (title, description, measureTarget, unit)                                                                                                                                                             |
+| POST   | `/ai/engagement/surveys/:id/themes`      | `engagement.survey.manage`                        | 409 unless the survey is closed with at least its minimum group of responses and written answers; themes with sentiment, approximate count and a paraphrased example                                                         |
+| GET    | `/ai/insights?from&to`                   | `ai.insights.read` — **works without AI**         | headcount (start/end), joiners, leavers, attrition, leave days per person, by department (under 5 merged into "Other", hidden if still under 5), hiring funnel, helpdesk volumes and median resolution; range at most a year |
+| POST   | `/ai/insights/narrative`                 | `ai.insights.read`                                | body **from, to** → highlights, questions, follow-ups from the aggregates only                                                                                                                                               |
+
 ## Planned (per roadmap)
 
 Phase 05 adds attendance, shifts and leave on top of employee placements and calendars. Later

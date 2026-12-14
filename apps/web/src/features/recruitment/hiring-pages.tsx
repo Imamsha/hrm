@@ -1,9 +1,11 @@
 import {
   type ApplicationItem,
   type CandidateItem,
+  type JobDescriptionDraft,
   type OpeningItem,
   PERMISSIONS,
   type RequisitionItem,
+  type ResumeParseSuggestion,
 } from '@hrm/shared-types';
 import {
   Alert,
@@ -37,6 +39,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
 import { Page, PageHeader } from '@/app/layout/page';
+import { aiPost, aiUpload, useAiAvailable, useAiSuggestion } from '@/features/ai/ai-api';
+import { AiButton, AiPanel } from '@/features/ai/ai-suggest';
 import { useAuth, usePermission } from '@/features/auth/auth-store';
 import type { RefRow } from '@/features/structure/api';
 import type { FieldDef, FormValues } from '@/features/structure/entity-payload';
@@ -452,9 +456,66 @@ const openingValues = (o: OpeningItem | null): FormValues =>
         requirements: '',
       };
 
+/** Drafts the description and requirements from the title and placement (Phase 12b). */
+function JobDraft({ values, onFill }: { values: FormValues; onFill: (p: FormValues) => void }) {
+  const ai = useAiSuggestion<JobDescriptionDraft>();
+  const [notes, setNotes] = useState('');
+  const years = (v: string | undefined) => (v ? Number(v) : undefined);
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+      <Input
+        aria-label="Notes for the AI draft"
+        placeholder="Optional notes for the draft: team, main duties, must-have skills…"
+        value={notes}
+        onChange={(e) => {
+          setNotes(e.target.value);
+        }}
+      />
+      <div>
+        <AiButton
+          size="xs"
+          pending={ai.pending}
+          onClick={() => {
+            if (!values.title?.trim()) {
+              ai.clear();
+              return;
+            }
+            void ai
+              .run(() =>
+                aiPost<JobDescriptionDraft>('/ai/recruitment/job-draft', {
+                  title: values.title,
+                  departmentId: values.departmentId || undefined,
+                  employmentType: values.employmentType || undefined,
+                  experienceMinYears: years(values.experienceMinYears),
+                  experienceMaxYears: years(values.experienceMaxYears),
+                  notes: notes.trim() || undefined,
+                }),
+              )
+              .then((r) => {
+                if (r)
+                  onFill({
+                    description: r.suggestion.description,
+                    requirements: r.suggestion.requirements,
+                  });
+              });
+          }}
+        >
+          {values.title?.trim() ? 'Draft description with AI' : 'Enter a title to draft with AI'}
+        </AiButton>
+      </div>
+      <AiPanel title="Description drafted" model={ai.result?.model} error={ai.error}>
+        {ai.result ? (
+          <p>The description and requirements below were drafted; edit them before publishing.</p>
+        ) : null}
+      </AiPanel>
+    </div>
+  );
+}
+
 export function OpeningsPage() {
   const navigate = useNavigate();
   const canManage = usePermission(P.RECRUITMENT_OPENING_MANAGE);
+  const aiOn = useAiAvailable();
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 25 });
   const [status, setStatus] = useState('');
   const { search, setSearch, debounced } = useSearch();
@@ -557,6 +618,9 @@ export function OpeningsPage() {
               fields={openingFields}
               defaultValues={openingValues(null)}
               schema={createOpeningSchema}
+              toolbar={({ values, fill }) =>
+                aiOn ? <JobDraft values={values} onFill={fill} /> : null
+              }
               submit={async (body) => {
                 const o = await api.post<OpeningItem>('/recruitment/openings', body);
                 void navigate(`/recruitment/openings/${o.id}`);
@@ -797,6 +861,63 @@ export function OpeningPipelinePage() {
 
 // ------------------------------------------------------------------------------ candidates
 
+/** Pre-fills the candidate form from a résumé (Phase 12b); e-mail and phone are read locally. */
+function ResumeFill({ onFill }: { onFill: (patch: FormValues) => void }) {
+  const ai = useAiSuggestion<ResumeParseSuggestion>();
+  return (
+    <div className="flex flex-col gap-2">
+      <label className="w-fit cursor-pointer text-sm text-primary hover:underline">
+        {ai.pending ? 'Reading the résumé…' : 'Fill from a résumé (AI)'}
+        <input
+          type="file"
+          className="sr-only"
+          aria-label="Fill from a résumé"
+          accept="application/pdf,image/png,image/jpeg,image/webp"
+          disabled={ai.pending}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            void ai
+              .run(() => aiUpload<ResumeParseSuggestion>('/ai/recruitment/resume-parse', f))
+              .then((r) => {
+                if (!r) return;
+                const x = r.suggestion;
+                const patch: FormValues = {};
+                const put = (k: string, v: string | number | null) => {
+                  if (v !== null && v !== '') patch[k] = String(v);
+                };
+                put('firstName', x.firstName);
+                put('lastName', x.lastName);
+                put('email', x.email);
+                put('phone', x.phone);
+                put('currentCompany', x.currentCompany);
+                put('currentTitle', x.currentTitle);
+                put('totalExperienceMonths', x.totalExperienceMonths);
+                put('location', x.location);
+                put('skills', x.skills.join(', '));
+                onFill(patch);
+              });
+          }}
+        />
+      </label>
+      <AiPanel
+        title="Filled from the résumé"
+        model={ai.result?.model}
+        error={ai.error}
+        onDismiss={ai.clear}
+      >
+        {ai.result ? (
+          <p>
+            {ai.result.suggestion.summary} Check every field; attach the résumé to the candidate
+            after saving.
+          </p>
+        ) : null}
+      </AiPanel>
+    </div>
+  );
+}
+
 const candidateFields: FieldDef[] = [
   { name: 'firstName', label: 'First name', required: true },
   { name: 'lastName', label: 'Last name' },
@@ -806,6 +927,7 @@ const candidateFields: FieldDef[] = [
   { name: 'currentTitle', label: 'Current title' },
   { name: 'totalExperienceMonths', label: 'Experience (months)', kind: 'number' },
   { name: 'location', label: 'Location' },
+  { name: 'skills', label: 'Skills', placeholder: 'Comma-separated', wide: true },
   {
     name: 'source',
     label: 'Source',
@@ -825,6 +947,7 @@ const candidateFields: FieldDef[] = [
 export function CandidatesPage() {
   const navigate = useNavigate();
   const canManage = usePermission(P.RECRUITMENT_CANDIDATE_MANAGE);
+  const aiOn = useAiAvailable();
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 25 });
   const { search, setSearch, debounced } = useSearch();
   const page = useCandidates({
@@ -929,6 +1052,14 @@ export function CandidatesPage() {
                 candidateFields.map((f) => [f.name, f.name === 'source' ? 'DIRECT' : '']),
               )}
               schema={candidateSchema}
+              transform={(body) => ({
+                ...body,
+                skills: (typeof body.skills === 'string' ? body.skills : '')
+                  .split(',')
+                  .map((x) => x.trim())
+                  .filter(Boolean),
+              })}
+              toolbar={({ fill }) => (aiOn ? <ResumeFill onFill={fill} /> : null)}
               submit={(body) => api.post('/recruitment/candidates', body)}
               invalidate={[RECRUIT]}
               submitLabel="Add candidate"

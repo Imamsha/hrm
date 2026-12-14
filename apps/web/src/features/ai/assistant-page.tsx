@@ -289,7 +289,7 @@ export function AssistantPage() {
                 <span>
                   AI answers can be wrong. Check important details with HR.
                   {s.dailyMessageLimit !== null
-                    ? ` ${String(s.messagesToday)} of ${String(s.dailyMessageLimit)} messages used today.`
+                    ? ` ${String(s.messagesToday)} of ${String(s.dailyMessageLimit)} AI requests used today.`
                     : ''}
                 </span>
                 <Button

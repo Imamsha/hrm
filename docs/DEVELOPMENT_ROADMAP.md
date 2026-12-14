@@ -21,8 +21,8 @@ approval before the next phase starts.
 | 10    | Clients & projects: clients, projects, features/epics, stories, tasks, bugs, assignments, sprints & boards, timesheets, client billing, client portal (owner request 2026-11-24)                                                                          | ✅ pushed (`ef2ef1e`)                   |
 | 11a   | Workflows & documents: workflow engine, approval designer, escalation, delegation, document templates, generated PDFs, policy library, e-acceptance                                                                                                       | ✅ pushed (`ebe5bd4`)                   |
 | 11b   | Helpdesk, separation & compliance: ticketing, SLA, knowledge base, resignation & exit, compliance registers                                                                                                                                               | ✅ pushed (`b764230`)                   |
-| 12a   | AI foundation & HR assistant: provider choice (Claude or OpenAI-compatible), organization opt-in, limits, usage & cost, PII masking, permission-aware policy Q&A (RAG over company documents and help articles), read-only self-service tools, AI audit   | 🟡 verified locally, awaiting approval  |
-| 12b   | AI for modules: recruitment AI (parsing, matching, summaries), document intelligence & OCR (receipts), workforce insights, ticket triage, evaluation suite                                                                                                | ⏳                                      |
+| 12a   | AI foundation & HR assistant: provider choice (Claude or OpenAI-compatible), organization opt-in, limits, usage & cost, PII masking, permission-aware policy Q&A (RAG over company documents and help articles), read-only self-service tools, AI audit   | ✅ pushed (`6d4d3ab`)                   |
+| 12b   | AI for modules: recruitment AI (parsing, matching, summaries), document intelligence & OCR (receipts), workforce insights, ticket triage, evaluation suite                                                                                                | 🟡 verified locally, awaiting approval  |
 | 13    | Analytics & reporting: dashboards, employee/payroll/attendance/recruitment/attrition/performance analytics, report builder, export, scheduled reports, AI summaries                                                                                       | ⏳                                      |
 | 14    | Complete React Native app: employee & manager apps, attendance, leave, payslips, expenses, documents, notifications, approvals, push, offline data, mobile security                                                                                       | ⏳                                      |
 | 15    | Integrations & production: email, SMS, WhatsApp, banking, biometric, calendar, accounting, e-signature, webhooks, production Docker, CI/CD, monitoring, logging, security audit, performance testing, backup & recovery, deployment                       | ⏳                                      |
@@ -83,6 +83,16 @@ approval before the next phase starts.
 - Investment proof verification workflow and declaration lock dates (Phase 11 workflows).
 - Off-cycle runs (bonus, correction) and payroll variance analytics (Phase 13).
 - Batched/background calculation for very large runs (BullMQ), and mobile payslips (Phase 14).
+
+## Carried forward from Phase 12b
+
+- Indexing scanned PDFs for the assistant (the vision path is used for uploads only), and
+  attaching the read receipt to the expense item automatically.
+- Insight filters by company, location and grade, trends over time, and attendance/overtime
+  figures (Phase 13 analytics).
+- Running the evaluation suite against the production provider before each prompt change; no
+  pass-rate history is kept yet.
+- AI help on the mobile app (Phase 14).
 
 ## Carried forward from Phase 12a
 

@@ -1,4 +1,10 @@
-import type { GoalItem, ImprovementPlanItem, ReviewDetails } from '@hrm/shared-types';
+import type {
+  GoalIdea,
+  GoalItem,
+  ImprovementPlanItem,
+  ReviewDetails,
+  WritingCheck,
+} from '@hrm/shared-types';
 import { PERMISSIONS } from '@hrm/shared-types';
 import {
   Alert,
@@ -43,6 +49,8 @@ import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Page, PageHeader } from '@/app/layout/page';
+import { aiPost, useAiAvailable, useAiSuggestion } from '@/features/ai/ai-api';
+import { AiButton, AiPanel } from '@/features/ai/ai-suggest';
 import { usePermission } from '@/features/auth/auth-store';
 import { type RefRow, useRefOptions } from '@/features/structure/api';
 import type { FieldDef } from '@/features/structure/entity-payload';
@@ -237,8 +245,135 @@ function GoalCard({ g, onCheckIn }: { g: GoalItem; onCheckIn: (g: GoalItem) => v
   );
 }
 
+const ISSUE_LABEL: Record<WritingCheck['flags'][number]['issue'], string> = {
+  VAGUE: 'Vague',
+  PERSONALITY: 'About personality, not work',
+  BIAS: 'Possible bias',
+  TONE: 'Tone',
+};
+
+/** Feedback writing help (Phase 12b): clearer wording and flags; never changes ratings. */
+function WritingHelp({ text, onUse }: { text: string; onUse: (t: string) => void }) {
+  const ai = useAiSuggestion<WritingCheck>();
+  const r = ai.result?.suggestion;
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <AiButton
+          size="xs"
+          pending={ai.pending}
+          onClick={() => {
+            void ai.run(() => aiPost<WritingCheck>('/ai/performance/writing-check', { text }));
+          }}
+        >
+          Check my writing
+        </AiButton>
+      </div>
+      <AiPanel title="Writing check" model={ai.result?.model} error={ai.error} onDismiss={ai.clear}>
+        {r ? (
+          <>
+            {r.flags.length ? (
+              <ul className="flex flex-col gap-1" aria-label="Writing flags">
+                {r.flags.map((f, i) => (
+                  <li key={i}>
+                    <Badge variant="outline">{ISSUE_LABEL[f.issue]}</Badge> “{f.excerpt}” —{' '}
+                    {f.reason}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No issues found.</p>
+            )}
+            <p className="text-xs font-medium text-muted-foreground">Suggested wording</p>
+            <p className="whitespace-pre-wrap">{r.suggestion}</p>
+            <div>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                onClick={() => {
+                  onUse(r.suggestion);
+                  ai.clear();
+                }}
+              >
+                Use this wording
+              </Button>
+            </div>
+          </>
+        ) : null}
+      </AiPanel>
+    </div>
+  );
+}
+
+/** Goal ideas for the signed-in employee's role (Phase 12b). */
+function GoalIdeas({ onUse }: { onUse: (patch: Record<string, string>) => void }) {
+  const ai = useAiSuggestion<{ ideas: GoalIdea[] }>();
+  const [notes, setNotes] = useState('');
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+      <Input
+        aria-label="Focus for goal ideas"
+        placeholder="Optional focus, e.g. faster first response, learn Kubernetes"
+        value={notes}
+        onChange={(e) => {
+          setNotes(e.target.value);
+        }}
+      />
+      <div>
+        <AiButton
+          size="xs"
+          pending={ai.pending}
+          onClick={() => {
+            void ai.run(() =>
+              aiPost<{ ideas: GoalIdea[] }>('/ai/performance/goal-ideas', {
+                notes: notes.trim() || undefined,
+              }),
+            );
+          }}
+        >
+          Suggest goals
+        </AiButton>
+      </div>
+      <AiPanel title="Goal ideas" model={ai.result?.model} error={ai.error} onDismiss={ai.clear}>
+        {ai.result ? (
+          <ul className="flex flex-col gap-2" aria-label="Goal ideas">
+            {ai.result.suggestion.ideas.map((g) => (
+              <li key={g.title} className="flex items-start justify-between gap-2">
+                <span>
+                  <span className="font-medium">{g.title}</span>
+                  {g.measureTarget ? ` · target ${g.measureTarget}${g.unit ?? ''}` : ''}
+                  <br />
+                  <span className="text-muted-foreground">{g.description}</span>
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    onUse({
+                      title: g.title,
+                      description: g.description,
+                      kind: g.measureTarget ? 'KPI' : 'GOAL',
+                      measureTarget: g.measureTarget ?? '',
+                      measureUnit: g.unit ?? '',
+                    });
+                  }}
+                >
+                  Use
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </AiPanel>
+    </div>
+  );
+}
+
 export function GoalsPage() {
   const [tab, setTab] = useState('mine');
+  const aiOn = useAiAvailable();
   const goals = useGoals({
     pageSize: 200,
     ...(tab === 'org' ? { ownerType: 'ORGANIZATION' } : {}),
@@ -308,6 +443,7 @@ export function GoalsPage() {
               description: '',
             }}
             schema={goalSchema}
+            toolbar={({ fill }) => (aiOn ? <GoalIdeas onUse={fill} /> : null)}
             transform={(body) => {
               const { measureStart, measureTarget, measureUnit, ...rest } = body as Record<
                 string,
@@ -478,6 +614,7 @@ function ResponseForm({
     ),
   );
   const [overall, setOverall] = useState(existing?.overallComment ?? '');
+  const aiOn = useAiAvailable();
   const [promotion, setPromotion] = useState(review.promotion);
   const [justification, setJustification] = useState(review.promotionJustification ?? '');
   const body = (submit: boolean) => ({
@@ -552,6 +689,9 @@ function ResponseForm({
             }}
           />
         </FormField>
+        {aiOn && overall.trim().length >= 20 ? (
+          <WritingHelp text={overall} onUse={setOverall} />
+        ) : null}
         {role === 'MANAGER' ? (
           <FormGrid columns={2}>
             <FormField

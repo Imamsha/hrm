@@ -1,4 +1,4 @@
-import type { SurveyItem, SurveyQuestionItem } from '@hrm/shared-types';
+import type { SurveyItem, SurveyQuestionItem, SurveyThemes } from '@hrm/shared-types';
 import { PERMISSIONS } from '@hrm/shared-types';
 import {
   Alert,
@@ -40,6 +40,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, ThumbsUp, X } from 'lucide-react';
 import { useState } from 'react';
 import { Page, PageHeader } from '@/app/layout/page';
+import { aiPost, useAiAvailable, useAiSuggestion } from '@/features/ai/ai-api';
+import { AiButton, AiPanel } from '@/features/ai/ai-suggest';
 import { usePermission } from '@/features/auth/auth-store';
 import type { RefRow } from '@/features/structure/api';
 import type { FieldDef } from '@/features/structure/entity-payload';
@@ -471,8 +473,57 @@ function RespondDialog({ survey, onDone }: { survey: SurveyItem; onDone: () => v
   );
 }
 
-function Results({ id }: { id: string }) {
+const SENTIMENT: Record<SurveyThemes['themes'][number]['sentiment'], string> = {
+  POSITIVE: 'positive',
+  NEGATIVE: 'negative',
+  MIXED: 'mixed',
+  NEUTRAL: 'neutral',
+};
+
+/** Themes in the written answers of a closed survey (Phase 12b): paraphrased, never quoted. */
+function Themes({ id }: { id: string }) {
+  const ai = useAiSuggestion<SurveyThemes>();
+  const t = ai.result?.suggestion;
+  return (
+    <div className="flex flex-col gap-2">
+      <div>
+        <AiButton
+          size="xs"
+          pending={ai.pending}
+          onClick={() => {
+            void ai.run(() => aiPost<SurveyThemes>(`/ai/engagement/surveys/${id}/themes`));
+          }}
+        >
+          Find themes in written answers
+        </AiButton>
+      </div>
+      <AiPanel title="Themes" model={ai.result?.model} error={ai.error} onDismiss={ai.clear}>
+        {t ? (
+          <>
+            <p>
+              From {t.responsesAnalysed} written answers. Examples are paraphrased so no one can be
+              recognised.
+            </p>
+            <ul className="flex flex-col gap-1" aria-label="Survey themes">
+              {t.themes.map((th) => (
+                <li key={th.theme}>
+                  <span className="font-medium">{th.theme}</span> · {SENTIMENT[th.sentiment]} ·
+                  about {th.approximateCount} answers
+                  <br />
+                  <span className="text-muted-foreground">e.g. {th.example}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+      </AiPanel>
+    </div>
+  );
+}
+
+function Results({ id, closed }: { id: string; closed: boolean }) {
   const results = useSurveyResults(id);
+  const aiOn = useAiAvailable();
   if (results.isPending) return <Skeleton className="h-20" />;
   if (results.isError) return <Alert tone="destructive">{errorMessage(results.error)}</Alert>;
   const r = results.data;
@@ -486,6 +537,7 @@ function Results({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-3 text-sm" aria-label="Survey results">
       <p>{r.responses} responses</p>
+      {aiOn && closed && r.questions.some((q) => q.texts?.length) ? <Themes id={id} /> : null}
       {r.questions.map((q) => (
         <div key={q.id}>
           <p className="font-medium">{q.text}</p>
@@ -775,7 +827,7 @@ export function SurveysPage() {
               </CardHeader>
               {results === s.id ? (
                 <CardContent>
-                  <Results id={s.id} />
+                  <Results id={s.id} closed={s.status === 'CLOSED'} />
                 </CardContent>
               ) : null}
             </Card>

@@ -4,6 +4,8 @@ import {
   aiEmbeddingCost,
   aiLimitHit,
   chunkText,
+  findContactDetails,
+  maskContactDetails,
   passesLuhn,
   reciprocalRankFusion,
   redactPii,
@@ -136,5 +138,24 @@ describe('aiLimitHit', () => {
       'MONTHLY_TOKENS',
     );
     expect(aiLimitHit({ ...base, dailyMessageLimit: null, messagesToday: 999 })).toBeNull();
+  });
+});
+
+describe('contact details', () => {
+  const resume =
+    'Asha Rao\nasha.rao@Example.com | +44 20 7946 0958\nBuilt payroll systems since 2019.';
+
+  it('finds the first e-mail and phone locally', () => {
+    expect(findContactDetails(resume)).toEqual({
+      email: 'asha.rao@example.com',
+      phone: '+44 20 7946 0958',
+    });
+    expect(findContactDetails('No contact here, 2019-2024')).toEqual({ email: null, phone: null });
+  });
+
+  it('masks them before sending, keeping years readable', () => {
+    expect(maskContactDetails(resume)).toBe(
+      'Asha Rao\n[EMAIL] | [PHONE]\nBuilt payroll systems since 2019.',
+    );
   });
 });

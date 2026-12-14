@@ -369,3 +369,153 @@ describe('OpenAiCompatibleProvider.runTurn', () => {
     expect(res.appended).toHaveLength(4);
   });
 });
+
+// ----------------------------------------------------------------------------- extract (12b)
+
+const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
+const extractRequest = {
+  system: 'Read the receipt.',
+  content: [
+    { type: 'text' as const, text: 'Categories: MEALS' },
+    { type: 'image' as const, mediaType: 'image/png' as const, data: PNG },
+  ],
+  schema: { type: 'object', properties: { amount: { type: 'string' } }, required: ['amount'] },
+  schemaName: 'receipt',
+  effort: 'low' as const,
+  maxOutputTokens: 4000,
+};
+
+describe('AnthropicProvider.extract', () => {
+  it('sends structured output, effort, image blocks and fallbacks', async () => {
+    const f = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(sse([{ type: 'text', text: '{"amount":"766.50"}' }], 'end_turn'));
+    const r = await anthropic(f).extract(extractRequest);
+    expect(r).toMatchObject({ stop: 'END', output: { amount: '766.50' } });
+    const [body] = bodies(f);
+    expect(body).toMatchObject({
+      system: 'Read the receipt.',
+      max_tokens: 4000,
+      thinking: { type: 'adaptive' },
+      output_config: {
+        effort: 'low',
+        format: { type: 'json_schema', schema: extractRequest.schema },
+      },
+      fallbacks: 'default',
+    });
+    expect(body?.messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Categories: MEALS' },
+          {
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/png', data: PNG.toString('base64') },
+          },
+        ],
+      },
+    ]);
+    expect(new Headers(f.mock.calls[0]?.[1]?.headers).get('anthropic-beta')).toContain(
+      'server-side-fallback-2026-07-01',
+    );
+  });
+
+  it('never parses refused or cut-off answers', async () => {
+    const refused = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(sse([{ type: 'text', text: '{"amount":"1"}' }], 'refusal'));
+    expect(await anthropic(refused).extract(extractRequest)).toMatchObject({
+      stop: 'REFUSED',
+      output: null,
+    });
+    const cut = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(sse([{ type: 'text', text: '{"amou' }], 'max_tokens'));
+    expect(await anthropic(cut).extract(extractRequest)).toMatchObject({
+      stop: 'MAX_TOKENS',
+      output: null,
+    });
+  });
+
+  it('sends scanned PDFs as document blocks', async () => {
+    const f = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(sse([{ type: 'text', text: '{"amount":"1"}' }], 'end_turn'));
+    const p = anthropic(f);
+    expect(p.readsPdf).toBe(true);
+    await p.extract({
+      ...extractRequest,
+      content: [{ type: 'pdf', data: Buffer.from('%PDF-1.4') }],
+    });
+    const content = (bodies(f)[0]?.messages as { content: { type: string }[] }[])[0]?.content;
+    expect(content?.[0]).toMatchObject({
+      type: 'document',
+      source: { type: 'base64', media_type: 'application/pdf' },
+    });
+  });
+});
+
+describe('OpenAiCompatibleProvider.extract', () => {
+  const provider = (f: typeof fetch) =>
+    new OpenAiCompatibleProvider({
+      baseUrl: 'https://llm.test/v1',
+      apiKey: 'k',
+      chatModel: 'm',
+      embeddingModel: '',
+      embeddingDimensions: 3,
+      timeoutMs: 5000,
+      fetch: f,
+    });
+
+  it('uses a strict json_schema response format and image data URLs', async () => {
+    const f = vi.fn<typeof fetch>().mockResolvedValue(
+      json({
+        model: 'm',
+        choices: [{ message: { content: '{"amount":"10"}' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 20, completion_tokens: 6 },
+      }),
+    );
+    const r = await provider(f).extract(extractRequest);
+    expect(r).toMatchObject({ stop: 'END', output: { amount: '10' }, model: 'm' });
+    expect(r.usage).toMatchObject({ inputTokens: 20, outputTokens: 6 });
+    const [body] = bodies(f);
+    expect(body?.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'receipt', strict: true, schema: extractRequest.schema },
+    });
+    const user = (body?.messages as { role: string; content: unknown }[]).find(
+      (m) => m.role === 'user',
+    );
+    expect(user?.content).toEqual([
+      { type: 'text', text: 'Categories: MEALS' },
+      { type: 'image_url', image_url: { url: `data:image/png;base64,${PNG.toString('base64')}` } },
+    ]);
+  });
+
+  it('maps refusals, content filters and length stops', async () => {
+    const answer = (message: object, finish: string) =>
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          json({ model: 'm', choices: [{ message, finish_reason: finish }], usage: {} }),
+        );
+    expect(
+      (await provider(answer({ content: null, refusal: 'no' }, 'stop')).extract(extractRequest))
+        .stop,
+    ).toBe('REFUSED');
+    expect(
+      (await provider(answer({ content: '' }, 'content_filter')).extract(extractRequest)).stop,
+    ).toBe('REFUSED');
+    expect(
+      (await provider(answer({ content: '{"am' }, 'length')).extract(extractRequest)).stop,
+    ).toBe('MAX_TOKENS');
+  });
+
+  it('cannot read PDFs', async () => {
+    const p = provider(vi.fn<typeof fetch>());
+    expect(p.readsPdf).toBe(false);
+    await expect(
+      p.extract({ ...extractRequest, content: [{ type: 'pdf', data: Buffer.from('%PDF') }] }),
+    ).rejects.toThrow();
+  });
+});

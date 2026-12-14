@@ -1,0 +1,3 @@
+{"id":"recruiter","input":"Job title: Talent Acquisition Specialist\nDepartment: People","expect":[{"path":"ideas","minItems":3},{"path":"ideas","maxItems":5},{"path":"ideas","excludes":"weight"}]}
+{"id":"with-notes","input":"Job title: Support Engineer\nDepartment: Customer Success\nNotes from the employee:\nI want to improve first-response times and learn Kubernetes.","expect":[{"path":"ideas","includes":"response"},{"path":"ideas","includes":"Kubernetes"}]}
+{"id":"no-role","input":"No role details.","expect":[{"path":"ideas","minItems":1},{"path":"ideas","excludes":"attendance"}]}

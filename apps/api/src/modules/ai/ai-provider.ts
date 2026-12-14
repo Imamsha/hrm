@@ -109,6 +109,40 @@ export interface AiTurnResult {
   latencyMs: number;
 }
 
+/** One piece of user content for an extraction call. */
+export type AiContentPart =
+  | { type: 'text'; text: string }
+  | {
+      type: 'image';
+      mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+      data: Buffer;
+    }
+  /** A PDF without a usable text layer (scanned). Providers that cannot read PDFs reject it. */
+  | { type: 'pdf'; data: Buffer };
+
+export interface AiExtractRequest {
+  system: string;
+  content: AiContentPart[];
+  /** Model-facing JSON Schema (already simplified for structured outputs). */
+  schema: Record<string, unknown>;
+  /** A short name for the schema (OpenAI-compatible `json_schema.name`). */
+  schemaName: string;
+  effort: 'low' | 'medium' | 'high';
+  maxOutputTokens: number;
+  signal?: AbortSignal;
+}
+
+export type ExtractStop = 'END' | 'REFUSED' | 'MAX_TOKENS';
+
+export interface AiExtractResult {
+  stop: ExtractStop;
+  /** Parsed JSON (unvalidated) when `stop` is END and the text parsed, otherwise null. */
+  output: unknown;
+  model: string;
+  usage: TurnUsage;
+  latencyMs: number;
+}
+
 export interface AiProvider {
   readonly id: string;
   readonly enabled: boolean;
@@ -118,6 +152,10 @@ export interface AiProvider {
   readonly model: string | null;
   /** One assistant turn with a bounded tool loop (Phase 12a, ADR-020). */
   runTurn(request: AiTurnRequest): Promise<AiTurnResult>;
+  /** One structured-output call, optionally with an image or PDF (Phase 12b, ADR-021). */
+  extract(request: AiExtractRequest): Promise<AiExtractResult>;
+  /** Whether `extract` accepts `pdf` parts (scanned documents). */
+  readonly readsPdf: boolean;
 }
 
 /** Embeddings, configured separately from chat (Anthropic has no embeddings API). */

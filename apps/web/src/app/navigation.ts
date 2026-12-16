@@ -413,6 +413,23 @@ export const navigation: NavSection[] = [
     ],
   },
   {
+    label: 'Analytics',
+    items: [
+      {
+        label: 'Dashboards',
+        to: '/analytics',
+        icon: ChartColumn,
+        permission: PERMISSIONS.ANALYTICS_DASHBOARD_READ,
+      },
+      {
+        label: 'Reports',
+        to: '/reports',
+        icon: FileSpreadsheet,
+        permission: PERMISSIONS.REPORTS_REPORT_READ,
+      },
+    ],
+  },
+  {
     label: 'AI',
     items: [
       {

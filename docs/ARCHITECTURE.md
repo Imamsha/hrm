@@ -354,7 +354,30 @@ See ADR-012.
 - Evaluation suite: golden cases in `apps/api/evals/<task>.jsonl`, run by hand with
   `pnpm --filter @hrm/api eval:ai`; contract tests in CI.
 
-## 24. ADR index
+## 24. Analytics and reporting (Phase 13)
+
+- `ReportsModule` (`modules/reports`). **Datasets** (`datasets.ts`) load rows for one module
+  through `withTenant()`, applying the caller's module permission and scope. Each declares its
+  fields, period meaning and range limit. Datasets: employees, attendance (computed with the
+  Phase 05 evaluator), leave, payroll (finalized runs), recruitment, expenses, helpdesk and
+  learning.
+- A **pure engine** in `@hrm/business-rules` (`report-engine.ts`) validates a definition and runs
+  filters, grouping (date buckets), aggregates (Decimal sums), sort and limit in memory, with
+  caps of 100,000 source rows and 10,000 result rows. `ReportRunner` adds small-group suppression
+  (minimum 5) for gender groups and pay totals.
+- **Outputs:** CSV (BOM, formula-injection guard), Excel (`.xlsx` written with `fflate`: inline
+  strings, typed numbers and dates, frozen header, autofilter) and PDF (A4 landscape, title block,
+  period, criteria, source reference, repeated header, page numbers).
+- Dashboards (`analytics.service.ts`) are definitions over the same datasets: tiles and charts
+  computed on demand as the viewer, with drill-down into the builder.
+- Saved reports, sharing by role, schedules and runs live in five RLS tables; runs are
+  append-only. A BullMQ sweep every 15 minutes runs due schedules **as their owner**, stores the
+  file in object storage for 30 days, e-mails recipients a sign-in link (never the file) and
+  purges expired files.
+- Web: `/analytics` (Recharts, validated categorical palette in `.viz-root`, table view for every
+  chart) and `/reports` (builder, saved reports, registers, files).
+
+## 25. ADR index
 
 | ADR                                                                     | Title                                                             |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -379,3 +402,4 @@ See ADR-012.
 | [019](architecture/ADR-019-helpdesk-separation-compliance.md)           | Helpdesk, separation & offboarding, compliance                    |
 | [020](architecture/ADR-020-ai-platform-assistant.md)                    | AI platform and HR assistant                                      |
 | [021](architecture/ADR-021-ai-features.md)                              | AI features in the modules                                        |
+| [022](architecture/ADR-022-analytics-reporting.md)                      | Analytics and reporting                                           |

@@ -44,6 +44,7 @@ export const AI_TASK_LABELS = {
   'performance.goal-ideas': 'Goal ideas',
   'engagement.survey-themes': 'Survey themes',
   'insights.narrative': 'Workforce insights',
+  'analytics.summary': 'Analytics summaries',
 } as const;
 export type AiTaskId = keyof typeof AI_TASK_LABELS;
 

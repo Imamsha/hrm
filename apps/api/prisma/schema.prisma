@@ -127,6 +127,9 @@ model Organization {
   aiUsage               AiUsage[]
   aiToolCalls           AiToolCall[]
   knowledgeSources      KnowledgeSource[]
+  savedReports          SavedReport[]
+  reportSchedules       ReportSchedule[]
+  reportRuns            ReportRun[]
 
   @@index([status])
   @@map("organizations")
@@ -195,6 +198,7 @@ model User {
   authEvents          AuthEvent[]
   passwordResetTokens PasswordResetToken[]
   aiConversations     AiConversation[]
+  reportRuns          ReportRun[]
 
   @@map("users")
 }
@@ -314,11 +318,14 @@ model Membership {
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user         User              @relation(fields: [userId], references: [id], onDelete: Restrict)
-  roles        MembershipRole[]
-  employee     Employee?
-  portalClient ClientPortalUser?
+  organization     Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user             User                      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles            MembershipRole[]
+  employee         Employee?
+  portalClient     ClientPortalUser?
+  savedReports     SavedReport[]
+  reportSchedules  ReportSchedule[]
+  reportRecipients ReportScheduleRecipient[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -349,9 +356,10 @@ model Role {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   permissions     RolePermission[]
   membershipRoles MembershipRole[]
+  reportShares    SavedReportShare[]
 
   @@unique([organizationId, key])
   @@unique([organizationId, id])
@@ -4974,4 +4982,166 @@ model KnowledgeChunk {
   @@unique([knowledgeSourceId, chunkIndex])
   @@index([organizationId])
   @@map("knowledge_chunks")
+}
+
+// =============================================================================================
+// Phase 13: analytics and reporting (ADR-022)
+// =============================================================================================
+
+enum SavedReportKind {
+  REPORT
+  REGISTER
+
+  @@map("saved_report_kind")
+}
+
+enum ReportFormat {
+  CSV
+  XLSX
+  PDF
+
+  @@map("report_format")
+}
+
+enum ReportScheduleFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+
+  @@map("report_schedule_frequency")
+}
+
+enum ReportRunStatus {
+  SUCCEEDED
+  FAILED
+
+  @@map("report_run_status")
+}
+
+/// A saved report definition over one dataset. Registers (kind REGISTER) need a source reference.
+/// Reports are archived, never deleted, because runs point at them.
+model SavedReport {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  organizationId    String          @map("organization_id") @db.Uuid
+  kind              SavedReportKind @default(REPORT)
+  name              String          @db.VarChar(120)
+  description       String?         @db.VarChar(1000)
+  dataset           String          @db.VarChar(30)
+  /// Validated with `reportDefinitionSchema` and the dataset catalog before saving.
+  definition        Json
+  chart             Json?
+  sourceReference   String?         @map("source_reference") @db.VarChar(500)
+  titleBlock        Json?           @map("title_block")
+  ownerMembershipId String          @map("owner_membership_id") @db.Uuid
+  archivedAt        DateTime?       @map("archived_at") @db.Timestamptz(6)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  owner        Membership         @relation(fields: [organizationId, ownerMembershipId], references: [organizationId, id], onDelete: Restrict)
+  shares       SavedReportShare[]
+  schedules    ReportSchedule[]
+  runs         ReportRun[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, kind, archivedAt])
+  @@map("saved_reports")
+}
+
+model SavedReportShare {
+  organizationId String   @map("organization_id") @db.Uuid
+  reportId       String   @map("report_id") @db.Uuid
+  roleId         String   @map("role_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  report SavedReport @relation(fields: [organizationId, reportId], references: [organizationId, id], onDelete: Cascade)
+  role   Role        @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([reportId, roleId])
+  @@index([organizationId, roleId])
+  @@map("saved_report_shares")
+}
+
+/// Runs a saved report on a calendar, as its owner, and e-mails a sign-in link to recipients.
+model ReportSchedule {
+  id                String                  @id @default(uuid(7)) @db.Uuid
+  organizationId    String                  @map("organization_id") @db.Uuid
+  reportId          String                  @map("report_id") @db.Uuid
+  ownerMembershipId String                  @map("owner_membership_id") @db.Uuid
+  frequency         ReportScheduleFrequency
+  /// 1 = Monday … 7 = Sunday (weekly only).
+  weekday           Int?
+  /// 1–28 (monthly only).
+  dayOfMonth        Int?                    @map("day_of_month")
+  /// Hour in the organization's time zone.
+  hour              Int
+  /// Relative period (`REPORT_PERIODS` in @hrm/business-rules).
+  period            String                  @db.VarChar(20)
+  format            ReportFormat
+  active            Boolean                 @default(true)
+  nextRunAt         DateTime?               @map("next_run_at") @db.Timestamptz(6)
+  lastRunAt         DateTime?               @map("last_run_at") @db.Timestamptz(6)
+  archivedAt        DateTime?               @map("archived_at") @db.Timestamptz(6)
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  report       SavedReport               @relation(fields: [organizationId, reportId], references: [organizationId, id], onDelete: Restrict)
+  owner        Membership                @relation(fields: [organizationId, ownerMembershipId], references: [organizationId, id], onDelete: Restrict)
+  recipients   ReportScheduleRecipient[]
+  runs         ReportRun[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, reportId])
+  @@index([active, nextRunAt])
+  @@map("report_schedules")
+}
+
+model ReportScheduleRecipient {
+  organizationId String @map("organization_id") @db.Uuid
+  scheduleId     String @map("schedule_id") @db.Uuid
+  membershipId   String @map("membership_id") @db.Uuid
+
+  schedule   ReportSchedule @relation(fields: [organizationId, scheduleId], references: [organizationId, id], onDelete: Cascade)
+  membership Membership     @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([scheduleId, membershipId])
+  @@index([organizationId, membershipId])
+  @@map("report_schedule_recipients")
+}
+
+/// Append-only record of every saved-report export and scheduled run. The file is kept in
+/// object storage until `expires_at`; the row stays.
+model ReportRun {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  organizationId      String          @map("organization_id") @db.Uuid
+  reportId            String          @map("report_id") @db.Uuid
+  scheduleId          String?         @map("schedule_id") @db.Uuid
+  /// Who ran it; null for a scheduled run (the schedule owner is the subject).
+  triggeredByUserId   String?         @map("triggered_by_user_id") @db.Uuid
+  /// The user whose access produced the file.
+  generatedByUserId   String          @map("generated_by_user_id") @db.Uuid
+  /// Everyone else needs these permissions organization-wide to download the file.
+  requiredPermissions String[]        @map("required_permissions") @db.VarChar(100)
+  format              ReportFormat
+  periodFrom          DateTime        @map("period_from") @db.Date
+  periodTo            DateTime        @map("period_to") @db.Date
+  status              ReportRunStatus
+  rowCount            Int?            @map("row_count")
+  storageKey          String?         @map("storage_key") @db.VarChar(300)
+  fileName            String?         @map("file_name") @db.VarChar(200)
+  sizeBytes           Int?            @map("size_bytes")
+  error               String?         @db.VarChar(500)
+  expiresAt           DateTime?       @map("expires_at") @db.Timestamptz(6)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  report       SavedReport     @relation(fields: [organizationId, reportId], references: [organizationId, id], onDelete: Restrict)
+  schedule     ReportSchedule? @relation(fields: [organizationId, scheduleId], references: [organizationId, id], onDelete: Restrict)
+  triggeredBy  User?           @relation(fields: [triggeredByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, reportId, createdAt])
+  @@index([organizationId, scheduleId, createdAt])
+  @@index([expiresAt])
+  @@map("report_runs")
 }

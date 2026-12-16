@@ -109,6 +109,9 @@ import { NotFoundPage, RouteErrorPage } from './error-pages';
 import { AiSettingsPage, AiUsagePage } from '@/features/ai/ai-admin-pages';
 import { AssistantPage } from '@/features/ai/assistant-page';
 import { InsightsPage } from '@/features/ai/insights-page';
+import { AnalyticsPage } from '@/features/analytics/analytics-page';
+import { ReportBuilderPage } from '@/features/analytics/report-builder';
+import { ReportRunPage, ReportsPage } from '@/features/analytics/report-dialogs';
 import { GuestOnly, RequireAuth, RequirePermission } from './guards';
 import { AppShell } from './layout/app-shell';
 import type { RouteHandle } from './layout/header';
@@ -581,6 +584,47 @@ export const routes: RouteObject[] = [
                 element: (
                   <RequirePermission permission={PERMISSIONS.AI_SETTINGS_MANAGE}>
                     <AiSettingsPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'analytics',
+                handle: crumb('Analytics'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.ANALYTICS_DASHBOARD_READ}>
+                    <AnalyticsPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'reports',
+                handle: crumb('Reports'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.REPORTS_REPORT_READ}>
+                    <ReportsPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'reports/new',
+                handle: crumb('New report'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.REPORTS_REPORT_MANAGE}>
+                    <ReportBuilderPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'reports/runs/:id',
+                handle: crumb('Report file'),
+                element: <ReportRunPage />,
+              },
+              {
+                path: 'reports/:id',
+                handle: crumb('Report'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.REPORTS_REPORT_READ}>
+                    <ReportBuilderPage />
                   </RequirePermission>
                 ),
               },

@@ -100,6 +100,10 @@ other tenants → 404/400).
 | `ai.settings.manage`              | Turn AI on/off, limits, PII masking, knowledge index (Phase 12a)                                                   |
 | `ai.usage.read`                   | AI usage and cost reports (Phase 12a)                                                                              |
 | `ai.insights.read`                | Workforce insights (aggregates only) and their AI summary (Phase 12b)                                              |
+| `analytics.dashboard.read`        | Analytics dashboards; each also needs the module permission (Phase 13)                                             |
+| `reports.report.read`             | Saved reports shared with the caller: run, export, files (Phase 13)                                                |
+| `reports.report.manage`           | Build, save, share and schedule reports (Phase 13)                                                                 |
+| `reports.register.manage`         | Regulatory registers from sourced templates (Phase 13)                                                             |
 | `users.member.read`               | View members (and pending invitations)                                                                             |
 | `users.member.invite`             | Invite people, revoke invitations                                                                                  |
 | `users.member.update`             | Suspend/reactivate members, change role assignments                                                                |
@@ -369,6 +373,20 @@ AI suggestions inside the modules use the permission of the screen they help (se
 need `employees.self.access`. Reply drafts are for agents who can work the ticket (helpdesk
 membership rules, confidential categories included). Every call also needs AI turned on for the
 organization and counts toward its limits.
+
+### Phase 13 role grants
+
+| Permission               | Owner | Admin | HR admin | Finance | Manager | Employee |
+| ------------------------ | :---: | :---: | :------: | :-----: | :-----: | :------: |
+| analytics.dashboard.read |   ✓   |   ✓   |    ✓     |    ✓    |         |          |
+| reports.report.read      |   ✓   |   ✓   |    ✓     |    ✓    |    ✓    |          |
+| reports.report.manage    |   ✓   |   ✓   |    ✓     |    ✓    |         |          |
+| reports.register.manage  |   ✓   |   ✓   |    ✓     |         |         |          |
+
+Reports and dashboards **run as the viewer**: every dataset also needs its module permission
+(employees, attendance, leave, payroll, recruitment, expenses, helpdesk, learning), and scoped
+grants narrow the rows. Sharing a report never widens access. Schedules run as their owner; a
+recipient who did not produce a file needs the run's permissions organization-wide to download it.
 
 ## Access scopes
 

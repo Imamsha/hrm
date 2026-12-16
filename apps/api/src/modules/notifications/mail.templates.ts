@@ -74,3 +74,53 @@ ${button(params.link, 'Accept invitation')}
   );
   return { subject, text, html };
 }
+
+/** Scheduled report ready (ADR-022): a sign-in link only, never the file or its data. */
+export function reportReadyEmail(params: {
+  organizationName: string;
+  reportName: string;
+  period: string;
+  link: string;
+  keepDays: number;
+}): RenderedEmail {
+  const subject = `Report ready: ${params.reportName}`;
+  const text = [
+    `The scheduled report "${params.reportName}" (${params.period}) for ${params.organizationName} is ready.`,
+    '',
+    'Sign in to download it:',
+    params.link,
+    '',
+    `The file is kept for ${String(params.keepDays)} days. Downloading needs access to the report's data.`,
+  ].join('\n');
+  const html = layout(
+    'Your report is ready',
+    `<p style="margin:0 0 12px;font-size:14px;line-height:22px">The scheduled report <strong>${escapeHtml(params.reportName)}</strong> (${escapeHtml(params.period)}) for ${escapeHtml(params.organizationName)} is ready.</p>
+${button(params.link, 'Sign in to download')}
+<p style="margin:16px 0 0;font-size:13px;color:#596070">The file is kept for ${String(params.keepDays)} days. Downloading needs access to the report's data; the file is never attached to e-mail.</p>`,
+  );
+  return { subject, text, html };
+}
+
+/** Scheduled report failed: tells the schedule owner why (no data). */
+export function reportFailedEmail(params: {
+  organizationName: string;
+  reportName: string;
+  reason: string;
+  link: string;
+}): RenderedEmail {
+  const subject = `Scheduled report failed: ${params.reportName}`;
+  const text = [
+    `The scheduled report "${params.reportName}" for ${params.organizationName} could not run:`,
+    params.reason,
+    '',
+    'Review the schedule:',
+    params.link,
+  ].join('\n');
+  const html = layout(
+    'A scheduled report failed',
+    `<p style="margin:0 0 12px;font-size:14px;line-height:22px">The scheduled report <strong>${escapeHtml(params.reportName)}</strong> for ${escapeHtml(params.organizationName)} could not run:</p>
+<p style="margin:0;font-size:14px;line-height:22px">${escapeHtml(params.reason)}</p>
+${button(params.link, 'Review the schedule')}`,
+  );
+  return { subject, text, html };
+}

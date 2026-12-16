@@ -1,82 +1,77 @@
 # Project status
 
-_Last updated: 2026-12-14_
+_Last updated: 2026-12-16_
 
 ## Current phase
 
-**Phase 12b — AI features in the modules and workforce insights: implemented and verified
-locally, awaiting owner approval (not committed).** Design: [ADR-021](docs/architecture/ADR-021-ai-features.md).
+**Phase 13 — analytics & reporting: verified locally, awaiting owner approval.** Design:
+[ADR-022](docs/architecture/ADR-022-analytics-reporting.md).
 
-- Phases 01–12a: approved and pushed (Phase 12a = `6d4d3ab`); CI not checked from this machine
+- Phases 01–12b: approved and pushed (Phase 12b = `09bdb64`); CI not checked from this machine
   (no `gh` CLI).
-- Owner decisions for 12b: everything in one phase; receipts and scanned documents read by the
-  AI vision model; workforce insights aggregate-only.
+- Owner decisions for 13: everything in one phase; charts with Recharts; CSV, Excel and PDF
+  export; regulatory registers as configurable templates with a required source reference, none
+  pre-loaded.
 
-**Next phase (after approval):** Phase 13 — analytics & reporting.
+**Next phase (after approval):** Phase 14 — complete React Native app.
 
-## Phase 12b verification (2026-12-14)
+## Phase 13 verification (2026-12-16)
 
-| Check                                                     | Result                                                                                                                                                                             |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm turbo run typecheck lint test build` (11 packages)  | ✅ 37/37 tasks (`--concurrency=2`; at full concurrency the web tests time out on this machine, alone they pass)                                                                    |
-| `pnpm format:check`                                       | ✅ clean                                                                                                                                                                           |
-| Unit/component tests                                      | ✅ API 136 · shared-types 3 · validation 100 · api-client 12 · design-tokens 38 · business-rules 134 · ui-web 12 · web 85 · mobile 8 (jest)                                        |
-| Integration tests (real Postgres/Redis/S3/Mailpit)        | ✅ 175: 174 passed in the full run + the documents suite 6/6 after fixing a flaky test (below); 13 new for Phase 12b, AI provider = in-process OpenAI-compatible stub              |
-| Migrations                                                | ✅ 16 applied to dev and test (`20261215000000_ai_features`: permission only, no tables)                                                                                           |
-| Playwright E2E (production build + separate API on :3101) | ✅ 17 passed, 16 skipped by design, 1 timed out under load (hiring flow, 120 s; passes alone in 13 s). New: Workforce insights shows figures with no AI provider and no AI buttons |
-| Evaluation suite against a real provider                  | ⏳ not run from this machine (no key): `pnpm --filter @hrm/api eval:ai`                                                                                                            |
-| GitHub Actions                                            | ⏳ runs when Phase 12b is pushed                                                                                                                                                   |
+| Check                                                     | Result                                                                                                                                                                                                              |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm turbo run typecheck lint test build` (11 packages)  | ✅ 37/37 tasks (`--concurrency=2`)                                                                                                                                                                                  |
+| `pnpm format:check`                                       | ✅ clean                                                                                                                                                                                                            |
+| Unit/component tests                                      | ✅ API 146 · shared-types 3 · validation 105 · api-client 12 · design-tokens 38 · business-rules 146 · ui-web 12 · web 90 · mobile 8 (jest)                                                                         |
+| Integration tests (real Postgres/Redis/S3/Mailpit)        | ✅ 189/189 in 20 files; 14 new for Phase 13 (`reports.int.test.ts`); no schema drift                                                                                                                                |
+| Migrations                                                | ✅ 17 applied to dev and test (`20261216000000_analytics_reporting`: 5 tables)                                                                                                                                      |
+| Playwright E2E (production build + separate API on :3101) | ✅ 18 passed, 17 skipped by design (mobile duplicates), 1 failed under load (Phase 05 clock-in flow: a 5 s wait for the new employee page; passes alone in 16 s). New: dashboard → drill → run → CSV → save → Excel |
+| Charts checked by eye                                     | ✅ light and dark screenshots; fixed overlapping month labels, fractional count ticks, and series-coloured tooltip/legend text                                                                                      |
+| GitHub Actions                                            | ⏳ runs when Phase 13 is pushed                                                                                                                                                                                     |
 
-## Phase 12b delivered
+## Phase 13 delivered
 
-Every feature returns a **suggestion** that the person checks; nothing is saved until they save
-it through the normal form. Buttons appear only when a provider is configured and the
-organization has turned AI on. Every call counts toward the person's daily AI requests.
+- **Dashboards** (`/analytics`, `analytics.dashboard.read`): workforce, attendance, leave,
+  payroll, recruitment, expenses, helpdesk and learning. Tiles and charts computed live **as the
+  viewer** (module permissions and scopes apply; a scoped user sees a note). Filters: date range,
+  company, department, branch (placement at the end of the period). Every chart has a table view
+  and a hover tooltip; clicking a category opens those records in the report builder. Optional
+  AI summary from the aggregates only.
+- **Report builder** (`/reports/new`): pick data (8 datasets), columns, filters, grouping (with
+  day/month/quarter/year buckets), totals, sort and an optional chart; run a preview; export
+  **CSV, Excel (.xlsx) or PDF**. Gender groups and pay totals under 5 people are hidden.
+- **Saved reports**: save, share with roles, archive. A shared report runs as whoever opens it,
+  so sharing never widens access.
+- **Schedules**: daily, weekly or monthly at an hour in the organization's time zone, for a
+  relative period, to chosen members. Runs as the owner every 15 minutes; recipients get an
+  e-mail **with a sign-in link, never the file**. Files are kept 30 days, then purged. Every run
+  and download is recorded.
+- **Registers**: saved reports of kind REGISTER with a **required source reference** and an
+  optional title block (form, establishment, address, registration numbers); the PDF prints both.
+  None is pre-loaded.
+- New dependencies, pinned: `recharts` 3.11.3 (web), `fflate` 0.8.3 (API).
 
-- **Recruitment:**
-  - "Fill from a résumé" on _Add a candidate_: name, company, title, experience, location and
-    skills. E-mail and phone are read on our side and never sent.
-  - "Match notes" on an application: requirements shown and not shown, strengths and interview
-    questions. **No score, ranking or recommendation.**
-  - "Draft description with AI" on _New job opening_, in inclusive language.
-- **Expenses:** "Fill from a receipt (AI)" on each claim item: photo or PDF → merchant, date,
-  currency, amount, description and one of your categories, with warnings ("two totals").
-- **Helpdesk:** "Suggest category and priority" when raising a ticket (confidential categories are
-  never suggested); "Draft a reply" for agents, grounded in help articles and documents they may
-  read, without internal notes.
-- **Performance:** "Check my writing" on the overall review comment (vague, personality-based,
-  biased or harsh wording, and a clearer version); "Suggest goals" on _New goal_.
-- **Engagement:** "Find themes" in a closed survey's written answers, once it has its minimum
-  number of responses. Only the answer text is sent; examples are paraphrased.
-- **Workforce insights** (new page, owner/admin/HR admin, `ai.insights.read`): headcount,
-  joiners, leavers, attrition, leave days per person, by department, hiring funnel and helpdesk
-  times for a date range. **Works without AI.** Departments under 5 people are merged into
-  "Other" and hidden if still too small. Optional "Explain these figures" AI summary from the
-  aggregates only.
-- **Evaluation suite:** 32 fictional golden cases across the ten tasks
-  (`apps/api/evals/*.jsonl`), run by hand with `pnpm --filter @hrm/api eval:ai`; contract tests
-  in CI.
-- "Messages per day" is now "AI requests per person per day" (assistant + suggestions).
+## Assumptions (recorded in ADR-022; the owner may override)
 
-## Assumptions (recorded in ADR-021; the owner may override)
+1. Analytics are computed on demand: no warehouse or nightly snapshots.
+2. The minimum group size for gender and pay breakdowns is 5.
+3. Scheduled reports send a sign-in link, never the file as an attachment.
+4. Report files are kept for 30 days.
+5. Reports run as the viewer; schedules run as their owner. A recipient who did not produce a
+   file needs its permissions organization-wide to download it.
+6. Department, branch and company filters use each person's placement at the end of the period.
+7. In-memory limits: 100,000 source rows, 10,000 result rows, 92 days of attendance per request.
 
-1. AI suggestions are never stored; only usage metering is kept.
-2. Receipt images and scanned PDFs are sent to the provider unmasked (an image cannot be
-   masked). PDFs with a text layer are sent as masked text.
-3. Survey themes need a closed survey with at least its minimum group of responses.
-4. Insights show one date range, by department only; more filters come with Phase 13.
-5. Effort is low for reading/classifying tasks and medium for writing tasks.
-6. Scanned PDFs need `AI_PROVIDER=anthropic`; with an OpenAI-compatible provider users are asked
-   for a photo instead.
+## Issues found and fixed during Phase 13
 
-## Issues found and fixed during Phase 12b
-
-1. **Flaky Phase 11a test:** `documents.int.test.ts` read the acceptance code as "the first
-   six-digit number" in the e-mail. When a test organization's random name suffix was all digits
-   (about 1 in 16 runs), it read the name. It now reads the code from its own line.
-2. ADR-021 described insight inputs (overtime, absence) that were not built; corrected to what is
-   computed.
-3. Lint: needless initialisers in the providers' JSON parsing; a test helper's unbound method.
+1. Schedules were never claimed: Postgres keeps microseconds and JavaScript milliseconds, so an
+   equality check on the next run time failed. Claims now use "due at or before now".
+2. Creating a schedule with nested recipients failed under the composite foreign key; recipients
+   are now written separately.
+3. Saving a report did not check its sort keys; it now validates the full definition.
+4. Charts: overlapping month labels, fractional ticks on counts, tooltip and legend text drawn in
+   the series colour (dataviz review).
+5. Web tests run from Git Bash on `D:` vs `d:` load the test matchers twice and fail; run them via
+   `pnpm` from PowerShell (as the gate does).
 
 ## Known issues and risks
 
@@ -85,16 +80,18 @@ organization has turned AI on. Every call counts toward the person's daily AI re
 2. Payroll runs are calculated synchronously in one transaction (5-minute limit); very large
    organizations will need batched background calculation (BullMQ).
 3. Arrears for a past month whose revision also started mid-month are approximated.
-4. Receipts and documents are not malware-scanned yet (Phase 10/14).
-5. Local Node is 22.13.1 (22.22+ or 24 LTS recommended); MinIO was replaced by RustFS.
-6. Self-registered owners have no e-mail verification; there are no passkeys.
-7. Reference pickers load at most 200 options.
-8. Mobile has no payroll, recruitment, onboarding, expense, asset, performance, learning or
+4. Large organizations can exceed the analytics in-memory limits (they get a clear error asking
+   for a narrower range); SQL pushdown is carried forward.
+5. Receipts and documents are not malware-scanned yet (Phase 10/14).
+6. Local Node is 22.13.1 (22.22+ or 24 LTS recommended); MinIO was replaced by RustFS.
+7. Self-registered owners have no e-mail verification; there are no passkeys.
+8. Reference pickers load at most 200 options.
+9. Mobile has no payroll, recruitment, onboarding, expense, asset, performance, learning or
    engagement screens yet (Phase 14).
-9. **Local machine:** with little free memory, the gate needs `--concurrency=2` and E2E needs
-   `--workers=1` with a pre-started preview. Stopping a background `pnpm start` / `pnpm preview`
-   can leave node holding the port. See `docs/TESTING_GUIDE.md`.
-10. **AI answers can be wrong.** The assistant cites its sources and tells people to check with
+10. **Local machine:** with little free memory, the gate needs `--concurrency=2` and E2E needs
+    `--workers=1` with a pre-started preview. Stopping a background `pnpm start` / `pnpm preview`
+    can leave node holding the port. See `docs/TESTING_GUIDE.md`.
+11. **AI answers can be wrong.** The assistant cites its sources and tells people to check with
     HR. Limits are soft when two requests arrive at the same moment. Keep `AI_PRICE_*_PER_MTOK`
     in line with your provider prices; cost is an estimate.
 
@@ -118,18 +115,17 @@ organization has turned AI on. Every call counts toward the person's daily AI re
 | 20261128000000_helpdesk_separation_compliance     | ✅  | ✅   |
 | 20261214000000_ai_platform                        | ✅  | ✅   |
 | 20261215000000_ai_features                        | ✅  | ✅   |
+| 20261216000000_analytics_reporting                | ✅  | ✅   |
 
 ## Next recommended task
 
-1. Owner reviews Phase 12b:
-   - with `AI_PROVIDER=anthropic` (then `ant auth login` or `ANTHROPIC_API_KEY`) and AI turned on
-     under **AI settings**, try: _Recruitment → Candidates → Add_ → "Fill from a résumé";
-     an application → "Write match notes"; _New job opening_ → "Draft description with AI";
-     _My expenses → New claim_ → "Fill from a receipt (AI)" with a receipt photo; _Helpdesk →
-     New ticket_ → "Suggest category and priority"; as an agent, "Draft a reply"; a review's
-     overall comment → "Check my writing"; _Goals → New goal_ → "Suggest goals"; a closed survey
-     → Results → "Find themes";
-   - open **Workforce insights** (works with AI off) and "Explain these figures";
-   - optionally run `pnpm --filter @hrm/api eval:ai` (real calls, costs tokens).
+1. Owner reviews Phase 13 (start the API and web with `pnpm dev`):
+   - **Analytics → Dashboards**: switch tabs, change the period and filters, open **Table** on a
+     chart, click a bar to drill into the builder;
+   - **Analytics → Reports → New report**: choose data, columns, filters and grouping, **Run**,
+     export CSV/Excel/PDF, **Save**, **Share** with a role, add a **schedule** (the e-mail arrives
+     in Mailpit at http://localhost:8025 with a link);
+   - **New register**: enter the source reference of the official form, a title block, export PDF;
+   - with AI on, **Summarise** on a dashboard or a grouped report.
 2. Confirm or override the assumptions above.
-3. On approval: commit and push Phase 12b, then start Phase 13.
+3. On approval: commit and push Phase 13, then start Phase 14.

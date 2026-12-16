@@ -65,6 +65,39 @@ All users share the password `Demo-Pass-2026`:
   seeded**; configure them under Payroll with sourced values.
 - Invitation e-mails are in Mailpit (http://localhost:8025).
 
+## What is covered (Phase 13)
+
+- **business-rules** (`report-engine.test.ts`, 12 tests): selected columns, filtered and
+  sorted; every filter operator; day/month/quarter/year buckets; Decimal sums and averages (no
+  floating point); limit and truncation; unknown fields and invalid combinations rejected with a
+  path; the source-row cap; small-group suppression keeping the label; CSV (BOM, quoting,
+  formula guard); relative periods; the next local run time.
+- **validation** (`reports.test.ts`, 5 tests): definition limits and field keys, ranges (order,
+  3 years), registers needing a source reference, schedule rules per frequency and recipients,
+  dashboard filters.
+- **API unit** (`modules/reports/reports.test.ts`, 8 tests): `.xlsx` structure (sheet, styles,
+  frozen header, typed cells), Excel date serials, multi-page PDF and CSV bytes, file names and
+  period labels, dataset access and scoping, personal fields, suppression, next run in the
+  organization's time zone.
+- **integration** (`reports.int.test.ts`, 14 tests):
+  - datasets per permission; grouping; gender groups under 5 hidden;
+  - a department-scoped HR user gets only their department; attendance range cap;
+  - CSV export audited; save, share with a role, and a viewer running it as themselves;
+  - registers: source required (CHECK and 400), PDF with the title block;
+  - Excel export stored, downloaded, audited; runs append-only (direct SQL);
+  - the schedule sweep runs as the owner and e-mails recipients a link, never the file; a
+    recipient without organization-wide permissions gets 403; archiving;
+  - dashboards: list per permission, workforce figures, placement filter, scoped flag, payroll
+    404 without permission, attendance range 400, summary 503 with AI off.
+- **web** (`features/analytics/analytics.test.tsx`, 5 tests): tiles, scoped note, hidden groups
+  and the table view; drill-down into the builder with a filter; navigation gating; an ad-hoc run
+  with the chosen columns; a viewer of a shared register can run it but not change it.
+- **E2E:** add an employee, see the workforce dashboard, drill from the employment-type chart
+  into the builder, run and export CSV, save the report, export Excel and find it under Files.
+- **Charts:** rendered and checked by eye in light and dark mode (label collisions, axis ticks,
+  tooltip and legend text in text inks). The categorical palette is the validated reference
+  palette (slots 1–4); light slots 2–4 are below 3:1 contrast, so every chart has a table view.
+
 ## What is covered (Phase 12b)
 
 No test calls a real AI provider. Integration tests use an in-process OpenAI-compatible stub

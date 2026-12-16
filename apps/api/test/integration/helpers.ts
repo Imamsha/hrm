@@ -118,11 +118,13 @@ interface MailpitSummary {
 export async function waitForEmail(
   to: string,
   timeoutMs = 15_000,
+  subject?: string,
 ): Promise<{ subject: string; text: string }> {
+  const query = `to:"${to}"${subject ? ` subject:"${subject}"` : ''}`;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const res = await fetch(
-      `${testEnv.mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}&limit=1`,
+      `${testEnv.mailpitUrl}/api/v1/search?query=${encodeURIComponent(query)}&limit=1`,
     );
     if (res.ok) {
       const body = (await res.json()) as { messages: MailpitSummary[] };

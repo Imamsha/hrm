@@ -18,3 +18,4 @@ export * from './documents.js';
 export * from './helpdesk-separation-compliance.js';
 export * from './ai.js';
 export * from './insights.js';
+export * from './report-engine.js';

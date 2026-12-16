@@ -29,6 +29,7 @@
     "react-dom": "catalog:",
     "react-hook-form": "7.91.0",
     "react-router": "8.5.1",
+    "recharts": "3.11.3",
     "zod": "catalog:",
     "zustand": "catalog:"
   },

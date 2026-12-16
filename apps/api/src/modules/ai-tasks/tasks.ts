@@ -245,6 +245,26 @@ export const TASKS = {
       followUps: list(5, 300),
     }),
   }),
+
+  analyticsSummary: task({
+    id: 'analytics.summary',
+    promptVersion: 'analytics-summary.v1',
+    effort: 'medium',
+    maxOutputTokens: 8000,
+    system: [
+      'You explain an HR analytics dashboard or a grouped report to the person viewing it. You only see aggregate figures (totals per group); never speculate about individuals.',
+      'Values of null mean the group was hidden because it is too small; say so when it matters and never guess the hidden value.',
+      'highlights: up to 6 notable facts, each citing the figure it is based on. questions: up to 5 questions worth investigating (possible drivers phrased as questions, not conclusions). followUps: up to 5 concrete next steps.',
+      'If the figures are too few or too small to support a conclusion, say so.',
+      FAIRNESS_RULE,
+      DATA_RULE,
+    ].join('\n'),
+    output: z.object({
+      highlights: list(6, 400),
+      questions: list(5, 300),
+      followUps: list(5, 300),
+    }),
+  }),
 } as const;
 
 export type TaskKey = keyof typeof TASKS;

@@ -30,6 +30,7 @@ import { DocumentsModule } from './modules/documents/documents.module.js';
 import { OperationsModule } from './modules/helpdesk/operations.module.js';
 import { AssistantModule } from './modules/assistant/assistant.module.js';
 import { AiFeaturesModule } from './modules/ai-tasks/ai-features.module.js';
+import { ReportsModule } from './modules/reports/reports.module.js';
 import { StructureModule } from './modules/structure/structure.module.js';
 import { TimeModule } from './modules/time/time.module.js';
 
@@ -90,6 +91,7 @@ export class AppModule {
         OperationsModule,
         AssistantModule,
         AiFeaturesModule,
+        ReportsModule,
       ],
       providers: [
         // Order matters: rate limiting runs before authentication work.

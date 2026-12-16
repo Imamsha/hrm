@@ -926,3 +926,65 @@ test('workforce insights show aggregate figures without any AI provider', async 
   // No provider: figures only, no AI summary and no AI buttons elsewhere.
   await expect(page.getByRole('button', { name: /Explain these figures/ })).toHaveCount(0);
 });
+
+test('see a dashboard, drill into the report builder, export and save a report', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Covered on desktop');
+  await registerViaUi(page);
+
+  await page.goto('/organization/structure?tab=companies');
+  await page.getByRole('button', { name: /New company/ }).click();
+  let dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^Code/).fill('ACME');
+  await dialog.getByLabel(/^Name/).fill('Acme India');
+  await dialog.getByRole('button', { name: 'Create company' }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto('/people/employees');
+  await page.getByRole('button', { name: /Add employee/ }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^First name/).fill('Asha');
+  await dialog.getByLabel(/^Last name/).fill('Rao');
+  await dialog.getByLabel(/^Date of joining/).fill('2025-01-06');
+  await dialog.getByLabel(/^Company/).selectOption({ label: 'Acme India (ACME)' });
+  await dialog.getByLabel(/^Employment type/).selectOption('FULL_TIME');
+  await dialog.getByRole('button', { name: 'Add employee' }).click();
+  await expect(page.getByRole('heading', { name: /Asha Rao/ })).toBeVisible();
+
+  // Dashboard: computed live, as the signed-in owner.
+  await page.goto('/analytics');
+  await expect(page.getByRole('heading', { name: 'Analytics' })).toBeVisible();
+  const figures = page.getByLabel('Key figures');
+  await expect(figures.getByText('Headcount (period end)')).toBeVisible();
+  await expect(figures.getByText('1', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('img', { name: /Headcount at month end chart/ })).toBeVisible();
+
+  // Drill from the table view of a chart into the builder, filtered to that category.
+  const byType = page.locator('.viz-root').filter({ hasText: 'Headcount by employment type' });
+  await byType.getByRole('button', { name: 'Table' }).click();
+  await byType.getByRole('button', { name: 'FULL_TIME' }).click();
+  await expect(page).toHaveURL(/\/reports\/new\?.*field=employmentType/);
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByText('1 row', { exact: true })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Asha Rao' })).toBeVisible();
+  const csv = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'CSV', exact: true }).click();
+  expect((await csv).suggestedFilename()).toMatch(/\.csv$/);
+
+  // Save, then export from the saved report: the file is kept under Files.
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  dialog = page.getByRole('dialog');
+  await dialog.getByLabel(/^Name/).fill('Full-time staff');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page).toHaveURL(/\/reports\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('heading', { name: 'Full-time staff' })).toBeVisible();
+  const xlsx = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Excel', exact: true }).click();
+  expect((await xlsx).suggestedFilename()).toMatch(/\.xlsx$/);
+
+  await page.goto('/reports');
+  await expect(page.getByRole('cell', { name: 'Full-time staff' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Files' }).click();
+  await expect(page.getByText('Full-time staff').first()).toBeVisible();
+});

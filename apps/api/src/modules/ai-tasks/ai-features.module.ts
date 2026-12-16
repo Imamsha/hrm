@@ -13,5 +13,6 @@ import { InsightsService } from './insights.service.js';
   imports: [AssistantModule, EmployeesModule, OperationsModule],
   controllers: [AiFeaturesController],
   providers: [AuditService, AiTaskService, AiFeaturesService, InsightsService],
+  exports: [AiTaskService],
 })
 export class AiFeaturesModule {}

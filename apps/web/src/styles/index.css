@@ -3,3 +3,24 @@
 
 /* Generate utilities used inside the shared component package. */
 @source '../../../../packages/ui-web/src';
+
+/*
+ * Analytics charts (Phase 13). Categorical slots 1–4 of the validated reference palette
+ * (dataviz skill: lightness band, chroma floor and adjacent colour-blind separation checked in
+ * both modes). Light slots 2–4 are under 3:1 against white, so every chart also has a table view.
+ * Assigned in fixed order per chart, never cycled.
+ */
+.viz-root {
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --viz-grid: #e5e7eb;
+}
+.dark .viz-root {
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --viz-grid: #2a2f37;
+}

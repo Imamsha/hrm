@@ -39,6 +39,7 @@ import {
 import { StorageService } from '../../infrastructure/storage/storage.service.js';
 import { type AuthPrincipal, can } from '../access/principal.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import {
   safeFileName,
   sniffContentType,
@@ -102,7 +103,29 @@ export class HelpdeskService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly storage: StorageService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** Helpdesk notices (ADR-024): the subject stays in the app, the push text is generic. */
+  private ticketNotice(
+    tx: TenantTransaction,
+    principal: AuthPrincipal,
+    t: { id: string; number: unknown; subject: string },
+    employeeId: string | null,
+    type: string,
+    title: string,
+  ): Promise<number> {
+    return this.notifications.notify(tx, {
+      employeeIds: [employeeId],
+      category: 'HELPDESK',
+      type,
+      title,
+      body: `${String(t.number)} · ${t.subject}`,
+      link: `/helpdesk/tickets/${t.id}`,
+      entity: { type: 'TICKET', id: t.id },
+      actorMembershipId: principal.membershipId,
+    });
+  }
 
   // ---------------------------------------------------------------------------- categories
 
@@ -510,6 +533,14 @@ export class HelpdeskService {
         if (input.status === 'RESOLVED') {
           data.resolvedAt = new Date();
           data.resolution = input.resolution ?? null;
+          await this.ticketNotice(
+            tx,
+            principal,
+            t,
+            t.requesterEmployeeId,
+            'helpdesk.resolved',
+            'Your helpdesk ticket was resolved',
+          );
         }
         if (input.status === 'OPEN') data.resolvedAt = null;
         if (input.status === 'CLOSED') data.closedAt = new Date();
@@ -532,6 +563,14 @@ export class HelpdeskService {
             throw AppException.badRequest('Assign to an agent of this category', 'assigneeId');
         }
         data.assigneeEmployeeId = input.assigneeId;
+        await this.ticketNotice(
+          tx,
+          principal,
+          t,
+          input.assigneeId ?? null,
+          'helpdesk.assigned',
+          'A helpdesk ticket was assigned to you',
+        );
         await this.event(
           tx,
           principal,
@@ -582,6 +621,26 @@ export class HelpdeskService {
       if (work && !input.internal && !t.firstRespondedAt && !requester)
         data.firstRespondedAt = new Date();
       if (requester && !work && t.status === 'WAITING_ON_REQUESTER') data.status = 'IN_PROGRESS';
+      if (!input.internal) {
+        if (work && !requester)
+          await this.ticketNotice(
+            tx,
+            principal,
+            t,
+            t.requesterEmployeeId,
+            'helpdesk.reply',
+            'The helpdesk replied to your ticket',
+          );
+        else if (requester)
+          await this.ticketNotice(
+            tx,
+            principal,
+            t,
+            t.assigneeEmployeeId,
+            'helpdesk.requester_reply',
+            'New reply on a ticket assigned to you',
+          );
+      }
       if (Object.keys(data).length) await tx.ticket.update({ where: { id }, data });
       return this.details(tx, principal, id);
     });

@@ -42,6 +42,7 @@ import {
 } from '../../infrastructure/database/prisma.service.js';
 import { type AuthPrincipal, can } from '../access/principal.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { userNames } from '../recruitment/recruitment-mappers.js';
 import { mapWriteError } from '../structure/structure.util.js';
 import {
@@ -65,6 +66,7 @@ export class EngagementService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ------------------------------------------------------------------------------ surveys
@@ -172,6 +174,15 @@ export class EngagementService {
           skipDuplicates: true,
         });
         const out = await tx.survey.update({ where: { id }, data: { status: 'PUBLISHED' } });
+        await this.notifications.notify(tx, {
+          employeeIds: people.map((p) => p.id),
+          category: 'TASKS',
+          type: 'survey.published',
+          title: 'A new survey is open for you',
+          body: s.title,
+          link: '/engagement/surveys',
+          entity: { type: 'SURVEY', id },
+        });
         await this.audit.record(tx, {
           action: 'engagement.survey.published',
           entityType: 'survey',

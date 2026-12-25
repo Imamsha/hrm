@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { useAuth } from '@/features/auth/auth-store';
+import { useUnreadCount } from '@/features/notifications/notifications-api';
 import { useTheme } from '@/theme/theme';
 
 type Icon = ComponentProps<typeof Ionicons>['name'];
@@ -28,6 +29,7 @@ export default function TabsLayout() {
   const t = useTheme();
   const permissions = useAuth((s) => s.session?.permissions ?? []);
   const has = (p: string) => permissions.includes(p as never);
+  const unread = useUnreadCount().data?.unread ?? 0;
   return (
     <Tabs
       screenOptions={{
@@ -58,11 +60,12 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="pay"
+        name="inbox"
         options={{
-          title: 'Pay',
-          tabBarIcon: icon('wallet-outline'),
-          href: has('employees.self.access') ? undefined : null,
+          title: 'Inbox',
+          tabBarIcon: icon('notifications-outline'),
+          tabBarBadge: unread ? (unread > 99 ? '99+' : unread) : undefined,
+          tabBarBadgeStyle: { backgroundColor: t.colors.destructive },
         }}
       />
       <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: icon('menu-outline') }} />

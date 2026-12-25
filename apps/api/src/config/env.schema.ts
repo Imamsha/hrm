@@ -97,6 +97,12 @@ export const envSchema = z
     SMTP_PASSWORD: z.string().default(''),
     SMTP_FROM: z.string().default('HRM Platform <no-reply@hrm.local>'),
 
+    // Push (ADR-024): Expo's push service delivers to Apple and Google. Messages carry minimal
+    // text only. EXPO_ACCESS_TOKEN is needed only when "enhanced push security" is on in Expo.
+    PUSH_PROVIDER: z.enum(['expo', 'disabled']).default('expo'),
+    EXPO_PUSH_URL: z.url().default('https://exp.host/--/api/v2/push/send'),
+    EXPO_ACCESS_TOKEN: z.string().default(''),
+
     // Chat provider (ADR-020). `anthropic` uses the official SDK; an empty AI_API_KEY then falls
     // back to the SDK's own credentials (ANTHROPIC_API_KEY or an `ant auth login` profile).
     AI_PROVIDER: z.enum(['disabled', 'anthropic', 'openai-compatible']).default('disabled'),

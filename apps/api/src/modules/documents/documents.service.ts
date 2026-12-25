@@ -40,6 +40,7 @@ import { type AuthPrincipal, can } from '../access/principal.js';
 import { AuditService } from '../audit/audit.service.js';
 import { displayName, inForceWhere, isoDate, todayIso } from '../employees/employee-scope.js';
 import { MailService } from '../notifications/mail.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { empSelect, myEmployeeId, ref } from '../talent/talent-common.js';
 import { acceptanceEmail, acceptanceCodeEmail } from './documents-mail.js';
 import { PdfService } from './pdf.service.js';
@@ -82,6 +83,7 @@ export class DocumentsService {
     private readonly pdf: PdfService,
     private readonly mail: MailService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ---------------------------------------------------------------------------- templates
@@ -609,7 +611,18 @@ export class DocumentsService {
         where: { id },
         select: { title: true, signers: true },
       });
-      return d ? { title: d.title, signer: nextSigner(d.signers) } : null;
+      const signer = d ? nextSigner(d.signers) : null;
+      if (d && signer?.kind === 'EMPLOYEE' && signer.employeeId)
+        await this.notifications.notify(tx, {
+          employeeIds: [signer.employeeId],
+          category: 'DOCUMENTS',
+          type: 'document.acceptance',
+          title: 'A letter is waiting for you to accept',
+          body: d.title,
+          link: '/me/documents',
+          entity: { type: 'DOCUMENT', id },
+        });
+      return d ? { title: d.title, signer } : null;
     });
     if (!next?.signer?.email) return;
     const t =

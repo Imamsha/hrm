@@ -15,3 +15,4 @@ export * from './workflows.js';
 export * from './helpdesk.js';
 export * from './ai.js';
 export * from './reports.js';
+export * from './notifications.js';

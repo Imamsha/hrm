@@ -51,6 +51,7 @@ import {
 } from '../../infrastructure/database/prisma.service.js';
 import { type AuthPrincipal, can } from '../access/principal.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { isoDate, isoOrNull, toDate } from '../employees/employee-scope.js';
 import { userNames } from '../recruitment/recruitment-mappers.js';
 import { definedOnly, mapWriteError } from '../structure/structure.util.js';
@@ -110,6 +111,7 @@ export class PerformanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   // ------------------------------------------------------------------------------ configuration
@@ -377,6 +379,7 @@ export class PerformanceService {
             departmentId: c.audienceDepartmentId,
           });
           if (!people.length) throw AppException.conflict('Nobody is in the cycle’s audience');
+          const reviewers = new Set<string>();
           for (const p of people) {
             const manager = await managerOf(tx, p.id);
             const part = await tx.reviewParticipant.create({
@@ -395,11 +398,21 @@ export class PerformanceService {
             if (t.includeUpward)
               for (const r of await directReports(tx, p.id))
                 slots.push({ reviewerEmployeeId: r, role: 'UPWARD' });
+            for (const x of slots) reviewers.add(x.reviewerEmployeeId);
             if (slots.length)
               await tx.reviewResponse.createMany({
                 data: slots.map((s) => ({ organizationId, participantId: part.id, ...s })),
               });
           }
+          await this.notifications.notify(tx, {
+            employeeIds: [...reviewers],
+            category: 'TASKS',
+            type: 'review.assigned',
+            title: 'A performance review is waiting for you',
+            body: c.name,
+            link: '/me/reviews',
+            entity: { type: 'REVIEW_CYCLE', id },
+          });
           Object.assign(data, {
             templateSnapshot: snapshot as unknown as Prisma.InputJsonValue,
             launchedAt: new Date(),

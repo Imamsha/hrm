@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Menu, Monitor, Moon, SlidersHorizontal, Sun } from 'lucide-react';
 import { Link, useMatches } from 'react-router';
 import { api } from '@/lib/api';
+import { NotificationBell } from '@/features/notifications/notification-bell';
 import { OrganizationSwitcher, UserMenu } from './account-menus';
 import { type ThemePreference, usePreferences } from '@/stores/preferences';
 
@@ -161,6 +162,7 @@ export function Header({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
         <Breadcrumbs />
       </div>
       <div className="ml-auto flex items-center gap-1">
+        <NotificationBell />
         <ApiIndicator />
         <DisplayMenu />
         <UserMenu />

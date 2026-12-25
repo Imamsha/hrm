@@ -396,7 +396,28 @@ See ADR-012.
   failures sign out; payslips and documents block screen capture; a privacy cover hides the app
   in the switcher. Files are downloaded to the cache, opened with the share sheet and deleted.
 
-## 26. ADR index
+## 26. Notifications and the manager app (Phase 14b)
+
+- **Inbox:** `notifications` rows per recipient membership, written by the producing module inside
+  its own transaction through `NotificationsService.notify` (actor excluded, active members only).
+  Categories: approvals, decisions on my requests, letters to accept, helpdesk, surveys and
+  reviews. Titles never carry personal details (they are the push text); the in-app body may.
+  Content is immutable (column grants); only read and push state change.
+- **Producers:** built-in approvers are notified by their module; workflow-routed requests by the
+  engine (new steps and escalations); decisions, letters, helpdesk replies, review cycles and
+  surveys by their services.
+- **Push (outbox):** rows start `PENDING`; a delayed BullMQ job per organization plus a 60 s
+  sweep claims them (`FOR UPDATE SKIP LOCKED`), sends to the Expo push service outside any
+  transaction and records `SENT`/`SKIPPED`/`FAILED` (3 attempts; unregistered devices removed).
+  Per-category push switches in `notification_preferences`; devices in `push_devices`, one owner
+  per token across organizations.
+- **Web:** header bell (unread count, latest items) and `/notifications` with push settings.
+- **Mobile:** Inbox tab with an unread badge (Pay moved to More); Approvals merging workflow steps,
+  leave, attendance corrections, claims, trips and timesheets; timesheet, goals, surveys, helpdesk
+  and the HR assistant; push registration with `expo-notifications`, released before sign-out;
+  tapping a push opens its screen (ADR-024).
+
+## 27. ADR index
 
 | ADR                                                                     | Title                                                             |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -423,3 +444,4 @@ See ADR-012.
 | [021](architecture/ADR-021-ai-features.md)                              | AI features in the modules                                        |
 | [022](architecture/ADR-022-analytics-reporting.md)                      | Analytics and reporting                                           |
 | [023](architecture/ADR-023-mobile-employee-app.md)                      | Mobile employee app: offline punches, read cache, app lock        |
+| [024](architecture/ADR-024-notifications-and-manager-app.md)            | Notification inbox, push and the manager app                      |

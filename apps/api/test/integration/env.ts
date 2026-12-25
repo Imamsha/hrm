@@ -35,6 +35,8 @@ export function integrationConfig(overrides: Partial<Record<string, string>> = {
     CORS_ORIGINS: 'http://localhost:5180',
     AUTH_JWT_SECRET: 'integration-test-jwt-secret-0123456789abcdef',
     DATA_ENCRYPTION_KEY: Buffer.alloc(32, 11).toString('base64'),
+    // No real push from tests; the notifications suite points this at a local stub.
+    PUSH_PROVIDER: 'disabled',
     // Suites log in many times from one IP; throttling has its own dedicated test.
     AUTH_RATE_LIMIT_MAX: '10000',
     RATE_LIMIT_MAX: '10000',

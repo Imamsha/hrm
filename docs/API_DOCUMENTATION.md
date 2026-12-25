@@ -534,6 +534,27 @@ An invalid definition returns 400 with the path of the bad part (`definition.fil
 | GET                | `/reports/runs?reportId&scheduleId` · `/reports/runs/:id`           | signed-in member                                                            | runs the caller produced, owns the schedule of, or received (latest 100)                                                                                                                                                                  |
 | GET                | `/reports/runs/:id/download`                                        | the producer: the run's permissions at any scope; others: organization-wide | the stored file; 409 once expired; audited `report.downloaded`                                                                                                                                                                            |
 
+## Notifications and push (Phase 14b)
+
+Model: [ADR-024](architecture/ADR-024-notifications-and-manager-app.md). Any signed-in member,
+for their own membership only (another member's notification → 404). Notifications are written
+by the modules (approvals waiting, decisions, letters to accept, helpdesk, reviews and surveys);
+there is no endpoint to create one. Push text is the title only; `PUSH_PROVIDER=disabled`
+records everything without sending (`SKIPPED`).
+
+| Method     | Path                                    | Body / query                                                                                         | Response / errors                                                                                   |
+| ---------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| GET        | `/me/notifications?before&limit&unread` | `before` = id of the last item seen (older page), `limit` 1–50 (default 20), `unread` `true`/`false` | `{ items: NotificationItem[], nextCursor, unread }`, newest first; bad limit → 400                  |
+| GET        | `/me/notifications/unread-count`        | —                                                                                                    | `{ unread }`                                                                                        |
+| POST       | `/me/notifications/:id/read`            | —                                                                                                    | 200 `NotificationItem`; not mine → 404                                                              |
+| POST       | `/me/notifications/read-all`            | —                                                                                                    | 200 `{ updated }`                                                                                   |
+| GET / PUT  | `/me/notification-preferences`          | PUT **preferences** [{ category, pushEnabled }] (each category at most once)                         | the 5 categories with labels and `pushEnabled` (default on); unknown category → 400                 |
+| GET / POST | `/me/push-devices`                      | POST **token** (`ExponentPushToken[…]`), **platform** ios/android, deviceName                        | my devices; registering a token moves it from any other membership or organization; bad token → 400 |
+| POST       | `/me/push-devices/unregister`           | **token**                                                                                            | 200 `{ removed }`                                                                                   |
+
+Push environment: `PUSH_PROVIDER` (`expo` default, `disabled`), `EXPO_PUSH_URL` (default the Expo
+push service), `EXPO_ACCESS_TOKEN` (optional, for projects with enhanced push security).
+
 ## Planned (per roadmap)
 
 Phase 05 adds attendance, shifts and leave on top of employee placements and calendars. Later

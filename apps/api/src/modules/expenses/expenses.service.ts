@@ -817,6 +817,14 @@ export class ExpensesService implements OnModuleInit {
         requesterEmployeeId: claim.employeeId,
         measure: claim.totalClaimed.toFixed(2),
       });
+      if (!wf && manager)
+        await this.engine.notifyApprovers(tx, {
+          process: 'EXPENSE_CLAIM',
+          subjectId: id,
+          approverEmployeeIds: [manager],
+          requesterEmployeeId: claim.employeeId,
+          actorMembershipId: principal.membershipId,
+        });
       if (!wf && !manager) {
         await this.move(
           tx,
@@ -863,6 +871,27 @@ export class ExpensesService implements OnModuleInit {
     });
   }
 
+  /** Tells the claimant about a decision on their claim (ADR-024). */
+  private claimNotice(
+    tx: TenantTransaction,
+    principal: AuthPrincipal,
+    id: string,
+    employeeId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    text: Partial<Record<'APPROVED' | 'REJECTED', string>>,
+    note?: string | null,
+  ): Promise<void> {
+    return this.engine.notifyDecision(tx, {
+      process: 'EXPENSE_CLAIM',
+      subjectId: id,
+      requesterEmployeeId: employeeId,
+      decision,
+      outcomeText: text[decision],
+      note: note ?? null,
+      actorMembershipId: principal.membershipId,
+    });
+  }
+
   managerDecision(
     principal: AuthPrincipal,
     id: string,
@@ -906,6 +935,18 @@ export class ExpensesService implements OnModuleInit {
         },
         input.note ?? null,
       );
+      await this.claimNotice(
+        tx,
+        principal,
+        id,
+        claim.employeeId,
+        decision,
+        {
+          APPROVED: 'approved by your manager',
+          REJECTED: 'rejected',
+        },
+        input.note,
+      );
       return this.detailsIn(tx, principal, id);
     });
   }
@@ -934,6 +975,17 @@ export class ExpensesService implements OnModuleInit {
             decisionNote: input.note ?? null,
           },
           input.note ?? null,
+        );
+        await this.claimNotice(
+          tx,
+          principal,
+          id,
+          claim.employeeId,
+          'REJECTED',
+          {
+            REJECTED: 'rejected by finance',
+          },
+          input.note,
         );
         return this.detailsIn(tx, principal, id);
       }
@@ -978,6 +1030,17 @@ export class ExpensesService implements OnModuleInit {
         },
         input.note ?? null,
       );
+      await this.claimNotice(
+        tx,
+        principal,
+        id,
+        claim.employeeId,
+        'APPROVED',
+        {
+          APPROVED: 'approved for payment',
+        },
+        input.note,
+      );
       return this.detailsIn(tx, principal, id);
     });
   }
@@ -1007,6 +1070,7 @@ export class ExpensesService implements OnModuleInit {
         { paidOn: toDate(input.paidOn), paidReference: input.reference, reimbursedAt: new Date() },
         input.reference,
       );
+      await this.claimNotice(tx, principal, id, claim.employeeId, 'APPROVED', { APPROVED: 'paid' });
       return this.detailsIn(tx, principal, id);
     });
   }

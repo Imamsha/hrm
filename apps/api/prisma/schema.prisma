@@ -130,6 +130,9 @@ model Organization {
   savedReports          SavedReport[]
   reportSchedules       ReportSchedule[]
   reportRuns            ReportRun[]
+  notifications         Notification[]
+  pushDevices           PushDevice[]
+  notificationPrefs     NotificationPreference[]
 
   @@index([status])
   @@map("organizations")
@@ -318,14 +321,17 @@ model Membership {
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  organization     Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user             User                      @relation(fields: [userId], references: [id], onDelete: Restrict)
-  roles            MembershipRole[]
-  employee         Employee?
-  portalClient     ClientPortalUser?
-  savedReports     SavedReport[]
-  reportSchedules  ReportSchedule[]
-  reportRecipients ReportScheduleRecipient[]
+  organization      Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user              User                      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles             MembershipRole[]
+  employee          Employee?
+  portalClient      ClientPortalUser?
+  savedReports      SavedReport[]
+  reportSchedules   ReportSchedule[]
+  reportRecipients  ReportScheduleRecipient[]
+  notifications     Notification[]
+  pushDevices       PushDevice[]
+  notificationPrefs NotificationPreference[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -1359,17 +1365,17 @@ enum LeaveLedgerEntryType {
 
 /// Per-organization time & attendance settings.
 model TimeSettings {
-  organizationId      String   @id @map("organization_id") @db.Uuid
-  leaveYearStartMonth Int      @default(1) @map("leave_year_start_month") @db.SmallInt
-  webPunchEnabled     Boolean  @default(true) @map("web_punch_enabled")
-  mobilePunchEnabled  Boolean  @default(true) @map("mobile_punch_enabled")
-  qrPunchEnabled      Boolean  @default(true) @map("qr_punch_enabled")
-  geolocationRequired Boolean  @default(false) @map("geolocation_required")
-  qrRotationSeconds   Int      @default(30) @map("qr_rotation_seconds") @db.SmallInt
+  organizationId       String   @id @map("organization_id") @db.Uuid
+  leaveYearStartMonth  Int      @default(1) @map("leave_year_start_month") @db.SmallInt
+  webPunchEnabled      Boolean  @default(true) @map("web_punch_enabled")
+  mobilePunchEnabled   Boolean  @default(true) @map("mobile_punch_enabled")
+  qrPunchEnabled       Boolean  @default(true) @map("qr_punch_enabled")
+  geolocationRequired  Boolean  @default(false) @map("geolocation_required")
+  qrRotationSeconds    Int      @default(30) @map("qr_rotation_seconds") @db.SmallInt
   /// Oldest offline mobile punch accepted, in hours (0 = offline clock-in disabled).
-  offlinePunchMaxHours Int     @default(12) @map("offline_punch_max_hours") @db.SmallInt
-  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  offlinePunchMaxHours Int      @default(12) @map("offline_punch_max_hours") @db.SmallInt
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
@@ -5151,4 +5157,95 @@ model ReportRun {
   @@index([organizationId, scheduleId, createdAt])
   @@index([expiresAt])
   @@map("report_runs")
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 14b — notification inbox and push (ADR-024)
+// ---------------------------------------------------------------------------------------------
+
+enum NotificationCategory {
+  APPROVALS
+  REQUESTS
+  DOCUMENTS
+  HELPDESK
+  TASKS
+
+  @@map("notification_category")
+}
+
+enum PushState {
+  /// Waiting for the push worker.
+  PENDING
+  SENT
+  /// No device, push switched off for the category, or push disabled on the server.
+  SKIPPED
+  FAILED
+
+  @@map("push_state")
+}
+
+/// One inbox entry for one member. Content is fixed once written (column grants allow updating
+/// only the read and push columns). `title` is the minimal text used for push; `body` is shown
+/// only inside the apps.
+model Notification {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  membershipId   String               @map("membership_id") @db.Uuid
+  category       NotificationCategory
+  type           String               @db.VarChar(60)
+  title          String               @db.VarChar(120)
+  body           String?              @db.VarChar(500)
+  /// Web path that opens the item (starts with "/").
+  link           String?              @db.VarChar(300)
+  entityType     String?              @map("entity_type") @db.VarChar(40)
+  entityId       String?              @map("entity_id") @db.Uuid
+  readAt         DateTime?            @map("read_at") @db.Timestamptz(6)
+  pushState      PushState            @default(PENDING) @map("push_state")
+  pushAttempts   Int                  @default(0) @map("push_attempts") @db.SmallInt
+  pushedAt       DateTime?            @map("pushed_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  membership   Membership   @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, membershipId, createdAt])
+  @@index([organizationId, membershipId, readAt])
+  @@index([pushState, createdAt])
+  @@map("notifications")
+}
+
+/// An Expo push token registered by the mobile app for one member. A token belongs to at most
+/// one member at a time (registering it elsewhere releases it everywhere else).
+model PushDevice {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  membershipId   String   @map("membership_id") @db.Uuid
+  token          String   @db.VarChar(200)
+  platform       String   @db.VarChar(10)
+  deviceName     String?  @map("device_name") @db.VarChar(100)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastSeenAt     DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  membership   Membership   @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, token])
+  @@index([organizationId, membershipId])
+  @@map("push_devices")
+}
+
+/// Push switched off for a category (absent row = push on). The inbox always records everything.
+model NotificationPreference {
+  organizationId String               @map("organization_id") @db.Uuid
+  membershipId   String               @map("membership_id") @db.Uuid
+  category       NotificationCategory
+  pushEnabled    Boolean              @map("push_enabled")
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  membership   Membership   @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Cascade)
+
+  @@id([membershipId, category])
+  @@index([organizationId, membershipId])
+  @@map("notification_preferences")
 }

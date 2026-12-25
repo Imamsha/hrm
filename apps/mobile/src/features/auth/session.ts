@@ -25,6 +25,12 @@ export function onSignOut(hook: (userId: string) => Promise<void>): void {
   signOutHooks.push(hook);
 }
 
+/** Runs before the server session ends, while requests still work (push token release). */
+const beforeSignOutHooks: ((userId: string) => Promise<void>)[] = [];
+export function beforeSignOut(hook: (userId: string) => Promise<void>): void {
+  beforeSignOutHooks.push(hook);
+}
+
 export async function loadSession(): Promise<SessionInfo> {
   const session = await api.get<SessionInfo>('/auth/me');
   useAuth.getState().setSession(session);
@@ -92,6 +98,14 @@ export async function verifyMfa(mfaToken: string, code: string): Promise<void> {
 /** Signs out and removes everything this user left on the phone. */
 export async function signOut(): Promise<void> {
   const userId = useAuth.getState().session?.user.id;
+  if (userId)
+    for (const hook of beforeSignOutHooks) {
+      try {
+        await hook(userId);
+      } catch {
+        /* best effort: sign-out must not be blocked */
+      }
+    }
   try {
     await api.post('/auth/logout', {}, { skipAuthRefresh: true });
   } catch {

@@ -8,6 +8,7 @@ import { TODAY_KEY, usePunchQueue } from '@/features/time/punch-queue';
 import { api } from '@/lib/api';
 import { time } from '@/lib/format';
 import { useOnline } from '@/lib/offline';
+import { useUnreadCount } from '@/features/notifications/notifications-api';
 import { useAuth } from './auth-store';
 
 function TodayCard() {
@@ -66,6 +67,37 @@ function LeaveCard() {
   );
 }
 
+function InboxCard({ self }: { self: boolean }) {
+  const router = useRouter();
+  const unread = useUnreadCount().data?.unread ?? 0;
+  return (
+    <Card>
+      <Text variant="caption" muted>
+        Inbox
+      </Text>
+      <Text variant="heading">
+        {unread ? `${String(unread)} unread notification${unread === 1 ? '' : 's'}` : 'Nothing new'}
+      </Text>
+      <Button
+        label="Open inbox"
+        variant="outline"
+        onPress={() => {
+          router.push('/inbox');
+        }}
+      />
+      {self ? (
+        <Button
+          label="Payslips"
+          variant="outline"
+          onPress={() => {
+            router.push('/payslips');
+          }}
+        />
+      ) : null}
+    </Card>
+  );
+}
+
 export function HomeScreen() {
   const online = useOnline();
   const session = useAuth((s) => s.session);
@@ -89,6 +121,7 @@ export function HomeScreen() {
       ) : null}
       {can('attendance.self.use') ? <TodayCard /> : null}
       {can('leave.self.use') ? <LeaveCard /> : null}
+      {online ? <InboxCard self={can('employees.self.access')} /> : null}
     </Screen>
   );
 }

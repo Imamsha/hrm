@@ -33,6 +33,7 @@ import {
 } from '../../infrastructure/database/prisma.service.js';
 import { type AuthPrincipal, can } from '../access/principal.js';
 import { AuditService } from '../audit/audit.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { employeeRefSelect, toEmployeeRef } from '../employees/employee-mapper.js';
 import {
   addDays,
@@ -106,6 +107,7 @@ export class AttendanceService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly notifications: NotificationsService,
   ) {
     this.kiosk = new KioskTokens(config.AUTH_JWT_SECRET);
   }
@@ -556,6 +558,16 @@ export class AttendanceService {
         entityId: row.id,
         metadata: { date: input.date },
       });
+      await this.notifications.notify(tx, {
+        employeeIds: [s.managerId],
+        category: 'APPROVALS',
+        type: 'approval.requested',
+        title: 'Attendance correction waiting for your approval',
+        body: `${s.ref.displayName} — ${input.date}`,
+        link: '/me/approvals',
+        entity: { type: 'ATTENDANCE_REGULARIZATION', id: row.id },
+        actorMembershipId: principal.membershipId,
+      });
       return this.toReg(tx, row);
     });
   }
@@ -706,6 +718,18 @@ export class AttendanceService {
         entityType: 'attendance_regularization',
         entityId: id,
         metadata: { employeeId: r.employeeId, date: isoDate(r.date) },
+      });
+      await this.notifications.notify(tx, {
+        employeeIds: [r.employeeId],
+        category: 'REQUESTS',
+        type: 'request.decided',
+        title: `Your attendance correction was ${input.decision === 'APPROVED' ? 'approved' : 'rejected'}`,
+        body: [isoDate(r.date), input.note ? `Note: ${input.note}` : null]
+          .filter(Boolean)
+          .join(' — '),
+        link: '/me/attendance',
+        entity: { type: 'ATTENDANCE_REGULARIZATION', id },
+        actorMembershipId: principal.membershipId,
       });
       return this.toReg(tx, row);
     });

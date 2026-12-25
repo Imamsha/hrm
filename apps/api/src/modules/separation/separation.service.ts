@@ -228,7 +228,7 @@ export class SeparationService implements OnModuleInit {
       const s = await this.settingsIn(tx, principal.organizationId ?? '');
       const notice = noticeLastDay(today, s.noticeDays);
       const waived = waivedNoticeDays(notice, input.requestedLastDay);
-      let r: { id: string };
+      let r: { id: string; approverEmployeeId: string | null };
       try {
         r = await tx.resignation.create({
           data: {
@@ -242,19 +242,27 @@ export class SeparationService implements OnModuleInit {
             waivedNoticeDays: waived,
             approverEmployeeId: await this.approverFor(tx, me),
           },
-          select: { id: true },
+          select: { id: true, approverEmployeeId: true },
         });
       } catch (err) {
         if ((err as { code?: string }).code === 'P2002')
           throw AppException.conflict('You already have a resignation waiting for a decision');
         throw err;
       }
-      await this.engine.start(tx, principal, {
+      const wf = await this.engine.start(tx, principal, {
         process: 'RESIGNATION',
         subjectId: r.id,
         requesterEmployeeId: me,
         measure: String(waived),
       });
+      if (!wf)
+        await this.engine.notifyApprovers(tx, {
+          process: 'RESIGNATION',
+          subjectId: r.id,
+          approverEmployeeIds: [r.approverEmployeeId],
+          requesterEmployeeId: me,
+          actorMembershipId: principal.membershipId,
+        });
       await this.audit.record(tx, {
         action: 'separation.resignation.submitted',
         entityType: 'resignation',
@@ -345,6 +353,14 @@ export class SeparationService implements OnModuleInit {
       if (outcome === null && !(await this.canDecide(tx, principal, r, me)))
         throw AppException.forbidden('You are not the approver of this resignation');
       const decision = outcome ?? input.decision;
+      await this.engine.notifyDecision(tx, {
+        process: 'RESIGNATION',
+        subjectId: id,
+        requesterEmployeeId: r.employeeId,
+        decision,
+        note: input.note ?? null,
+        actorMembershipId: principal.membershipId,
+      });
       if (decision === 'REJECTED') {
         await tx.resignation.update({
           where: { id },

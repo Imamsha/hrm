@@ -24,6 +24,7 @@ import {
   SeparationPage,
 } from '@/features/operations/separation-pages';
 import { ApprovalInboxPage, WorkflowsPage } from '@/features/workflows/approval-pages';
+import { NotificationsPage } from '@/features/notifications/notifications-page';
 import {
   DocumentsPage,
   LibraryPage,
@@ -559,6 +560,11 @@ export const routes: RouteObject[] = [
                     <CompliancePage />
                   </RequirePermission>
                 ),
+              },
+              {
+                path: 'notifications',
+                handle: crumb('Notifications'),
+                element: <NotificationsPage />,
               },
               {
                 path: 'me/approval-tasks',

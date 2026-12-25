@@ -352,12 +352,20 @@ export class LeaveService implements OnModuleInit {
         },
         select: requestSelect,
       });
-      await this.engine.start(tx, principal, {
+      const wf = await this.engine.start(tx, principal, {
         process: 'LEAVE_REQUEST',
         subjectId: row.id,
         requesterEmployeeId: s.id,
         measure: r.days.toFixed(2),
       });
+      if (!wf)
+        await this.engine.notifyApprovers(tx, {
+          process: 'LEAVE_REQUEST',
+          subjectId: row.id,
+          approverEmployeeIds: [row.approverEmployeeId ?? s.managerId],
+          requesterEmployeeId: s.id,
+          actorMembershipId: principal.membershipId,
+        });
       await this.audit.record(tx, {
         action: 'leave.requested',
         entityType: 'leave_request',
@@ -526,6 +534,14 @@ export class LeaveService implements OnModuleInit {
         entityType: 'leave_request',
         entityId: id,
         metadata: { employeeId: s.id, days: r.days.toFixed(2), note: input.note ?? null },
+      });
+      await this.engine.notifyDecision(tx, {
+        process: 'LEAVE_REQUEST',
+        subjectId: id,
+        requesterEmployeeId: s.id,
+        decision,
+        note: input.note ?? null,
+        actorMembershipId: principal.membershipId,
       });
       return this.toItem(tx, principal, row);
     });

@@ -27,6 +27,8 @@ export const fail = (
 export interface Call {
   method: string;
   path: string;
+  /** Query-string values (routing ignores them). */
+  query: Record<string, string>;
   body: unknown;
 }
 
@@ -41,7 +43,12 @@ export function routeFetch(routes: Record<string, Handler>) {
     const method = init?.method ?? 'GET';
     const path = url.pathname.replace(/^\/api\/v1/, '');
     const raw = init?.body;
-    const call: Call = { method, path, body: typeof raw === 'string' ? JSON.parse(raw) : raw };
+    const call: Call = {
+      method,
+      path,
+      query: Object.fromEntries(url.searchParams),
+      body: typeof raw === 'string' ? JSON.parse(raw) : raw,
+    };
     calls.push(call);
     const handler = routes[`${method} ${path}`];
     if (!handler) throw new Error(`Unexpected request ${method} ${path}`);

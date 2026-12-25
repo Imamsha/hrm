@@ -295,12 +295,20 @@ export class TimesheetsService implements OnModuleInit {
         where: { timesheetId: id },
         _sum: { hours: true },
       });
-      await this.engine.start(tx, principal, {
+      const wf = await this.engine.start(tx, principal, {
         process: 'TIMESHEET',
         subjectId: id,
         requesterEmployeeId: me,
         measure: hours._sum.hours?.toString() ?? '0',
       });
+      if (!wf)
+        await this.engine.notifyApprovers(tx, {
+          process: 'TIMESHEET',
+          subjectId: id,
+          approverEmployeeIds: [manager && manager !== me ? manager : null],
+          requesterEmployeeId: me,
+          actorMembershipId: principal.membershipId,
+        });
       await this.audit.record(tx, {
         action: 'projects.timesheet.submitted',
         entityType: 'timesheet',
@@ -436,6 +444,14 @@ export class TimesheetsService implements OnModuleInit {
       if (outcome === null && !this.isApprover(s, { me, principal }))
         throw AppException.forbidden('You are not the approver of this timesheet');
       const decision = outcome ?? input.decision;
+      await this.engine.notifyDecision(tx, {
+        process: 'TIMESHEET',
+        subjectId: id,
+        requesterEmployeeId: s.employeeId,
+        decision,
+        note: input.note ?? null,
+        actorMembershipId: principal.membershipId,
+      });
       await tx.timesheet.update({
         where: { id },
         data: {

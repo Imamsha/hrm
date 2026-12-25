@@ -16,10 +16,29 @@ import type { TenantTransaction } from '../../infrastructure/database/prisma.ser
 import type { AuthPrincipal } from '../access/principal.js';
 import { AuditService } from '../audit/audit.service.js';
 import { inForceWhere, todayIso } from '../employees/employee-scope.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { empSelect, myEmployeeId, ref } from '../talent/talent-common.js';
 import { WorkflowRegistry } from './workflow-registry.js';
 
 export type Outcome = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+/** Request names in notifications (no personal details: these are also the push text). */
+export const PROCESS_NOUN: Record<WorkflowProcess, string> = {
+  LEAVE_REQUEST: 'Leave request',
+  EXPENSE_CLAIM: 'Expense claim',
+  TRAVEL_REQUEST: 'Trip request',
+  TIMESHEET: 'Timesheet',
+  RESIGNATION: 'Resignation',
+};
+
+/** Where approvers decide a request when no workflow runs (the module's own inbox). */
+const BUILT_IN_INBOX: Record<WorkflowProcess, string> = {
+  LEAVE_REQUEST: '/me/approvals',
+  EXPENSE_CLAIM: '/expenses/approvals',
+  TRAVEL_REQUEST: '/travel/requests',
+  TIMESHEET: '/timesheets',
+  RESIGNATION: '/separation/resignations',
+};
 
 /**
  * Runs approval chains (ADR-018). Modules call `start` when a request is submitted and `decide`
@@ -31,7 +50,83 @@ export class WorkflowEngine {
   constructor(
     private readonly audit: AuditService,
     private readonly registry: WorkflowRegistry,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  // ---------------------------------------------------------------------------- notifications
+
+  /**
+   * Tells approvers a request waits for them (ADR-024). The engine calls it for every task it
+   * creates; modules call it for their built-in approver when no workflow runs.
+   */
+  async notifyApprovers(
+    tx: TenantTransaction,
+    input: {
+      process: WorkflowProcess;
+      subjectId: string;
+      approverEmployeeIds: readonly (string | null | undefined)[];
+      requesterEmployeeId: string;
+      actorMembershipId?: string | null;
+      escalated?: boolean;
+      /** The task belongs to a running workflow (decided from the shared approvals inbox). */
+      viaWorkflow?: boolean;
+    },
+  ): Promise<void> {
+    const approvers = input.approverEmployeeIds.filter(
+      (id): id is string => !!id && id !== input.requesterEmployeeId,
+    );
+    if (!approvers.length) return;
+    const handler = this.registry.get(input.process);
+    const [summary, requester] = await Promise.all([
+      handler?.summaries(tx, [input.subjectId]).then((m) => m.get(input.subjectId) ?? null),
+      tx.employee.findFirst({ where: { id: input.requesterEmployeeId }, select: empSelect }),
+    ]);
+    await this.notifications.notify(tx, {
+      employeeIds: approvers,
+      category: 'APPROVALS',
+      type: input.escalated ? 'approval.escalated' : 'approval.requested',
+      title: `${PROCESS_NOUN[input.process]} ${input.escalated ? 'escalated to you' : 'waiting for your approval'}`,
+      body:
+        [requester ? ref(requester).displayName : null, summary].filter(Boolean).join(' — ') ||
+        null,
+      link: input.viaWorkflow ? '/me/approval-tasks' : BUILT_IN_INBOX[input.process],
+      entity: { type: input.process, id: input.subjectId },
+      actorMembershipId: input.actorMembershipId ?? null,
+    });
+  }
+
+  /** Tells the requester their request was decided (final decisions only). */
+  async notifyDecision(
+    tx: TenantTransaction,
+    input: {
+      process: WorkflowProcess;
+      subjectId: string;
+      requesterEmployeeId: string;
+      /** `APPROVED`, `REJECTED` or the module's final status. */
+      decision: string;
+      /** Overrides "approved"/"rejected" (e.g. "approved by your manager", "paid"). */
+      outcomeText?: string;
+      note?: string | null;
+      actorMembershipId?: string | null;
+    },
+  ): Promise<void> {
+    const handler = this.registry.get(input.process);
+    const summary = await handler
+      ?.summaries(tx, [input.subjectId])
+      .then((m) => m.get(input.subjectId) ?? null);
+    const text = input.outcomeText ?? (input.decision === 'APPROVED' ? 'approved' : 'rejected');
+    await this.notifications.notify(tx, {
+      employeeIds: [input.requesterEmployeeId],
+      category: 'REQUESTS',
+      type: 'request.decided',
+      title: `Your ${PROCESS_NOUN[input.process].toLowerCase()} was ${text}`,
+      body:
+        [summary, input.note ? `Note: ${input.note}` : null].filter(Boolean).join(' — ') || null,
+      link: handler?.link(input.subjectId) ?? null,
+      entity: { type: input.process, id: input.subjectId },
+      actorMembershipId: input.actorMembershipId ?? null,
+    });
+  }
 
   // ---------------------------------------------------------------------------- resolution
 
@@ -114,11 +209,13 @@ export class WorkflowEngine {
       id: string;
       organizationId: string;
       process: WorkflowProcess;
+      subjectId: string;
       requesterEmployeeId: string;
       measure: string;
       snapshot: WorkflowStep[];
     },
     afterIndex: number,
+    actorMembershipId: string | null = null,
   ): Promise<boolean> {
     const steps = applicableSteps(instance.snapshot, instance.measure);
     const remaining = steps.filter((s) => s.index > afterIndex);
@@ -188,6 +285,14 @@ export class WorkflowEngine {
           dueAt: dueAt(new Date(), s.step.slaHours),
         },
       });
+      await this.notifyApprovers(tx, {
+        process: instance.process,
+        subjectId: instance.subjectId,
+        approverEmployeeIds: assignees,
+        requesterEmployeeId: instance.requesterEmployeeId,
+        actorMembershipId,
+        viaWorkflow: true,
+      });
       return true;
     }
     return false;
@@ -233,11 +338,13 @@ export class WorkflowEngine {
       {
         ...inst,
         process: input.process,
+        subjectId: input.subjectId,
         requesterEmployeeId: input.requesterEmployeeId,
         measure: input.measure,
         snapshot,
       },
       -1,
+      principal.membershipId,
     );
     if (!started) {
       // Nobody could decide any step: fall back to the module's own approver.
@@ -269,6 +376,7 @@ export class WorkflowEngine {
         id: true,
         organizationId: true,
         process: true,
+        subjectId: true,
         requesterEmployeeId: true,
         measure: true,
         snapshot: true,
@@ -342,6 +450,7 @@ export class WorkflowEngine {
           snapshot: p.inst.snapshot as unknown as WorkflowStep[],
         },
         p.task.stepIndex,
+        principal.membershipId,
       );
       if (more) outcome = 'PENDING';
     }
@@ -523,7 +632,9 @@ export class WorkflowEngine {
         stepNumber: true,
         stepName: true,
         assigneeIds: true,
-        instance: { select: { requesterEmployeeId: true, snapshot: true } },
+        instance: {
+          select: { requesterEmployeeId: true, snapshot: true, process: true, subjectId: true },
+        },
       },
     });
     let n = 0;
@@ -548,6 +659,14 @@ export class WorkflowEngine {
         entityType: 'workflow_instance',
         entityId: t.instanceId,
         metadata: { step: t.stepNumber, from, to: target },
+      });
+      await this.notifyApprovers(tx, {
+        process: t.instance.process,
+        subjectId: t.instance.subjectId,
+        approverEmployeeIds: [target],
+        requesterEmployeeId: t.instance.requesterEmployeeId,
+        escalated: true,
+        viaWorkflow: true,
       });
       n++;
     }

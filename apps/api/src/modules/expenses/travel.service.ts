@@ -349,12 +349,20 @@ export class TravelService implements OnModuleInit {
         },
         select: { id: true },
       });
-      await this.engine.start(tx, principal, {
+      const wf = await this.engine.start(tx, principal, {
         process: 'TRAVEL_REQUEST',
         subjectId: t.id,
         requesterEmployeeId: me,
         measure: input.estimatedCost ?? '0',
       });
+      if (!wf)
+        await this.engine.notifyApprovers(tx, {
+          process: 'TRAVEL_REQUEST',
+          subjectId: t.id,
+          approverEmployeeIds: [manager],
+          requesterEmployeeId: me,
+          actorMembershipId: principal.membershipId,
+        });
       await this.audit.record(tx, {
         action: 'travel.request.submitted',
         entityType: 'travel_request',
@@ -400,6 +408,14 @@ export class TravelService implements OnModuleInit {
           'Only the traveller’s reporting manager can decide this request',
         );
       const decision = outcome ?? input.decision;
+      await this.engine.notifyDecision(tx, {
+        process: 'TRAVEL_REQUEST',
+        subjectId: id,
+        requesterEmployeeId: trip.employeeId,
+        decision,
+        note: input.note ?? null,
+        actorMembershipId: principal.membershipId,
+      });
       await tx.travelRequest.update({
         where: { id },
         data: {

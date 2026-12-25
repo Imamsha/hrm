@@ -5,16 +5,34 @@ import { ListRow, Screen } from '@/components/ui';
 import { useAuth } from './auth-store';
 import { signOut } from './session';
 
-/** Everything else: expenses, documents, profile, security, system status, sign out. */
+/** Everything else: approvals, pay, time, talent, helpdesk, assistant, settings, sign out. */
 export function MoreScreen() {
   const router = useRouter();
   const session = useAuth((s) => s.session);
   const [busy, setBusy] = useState(false);
   if (!session) return null;
   const self = session.permissions.includes('employees.self.access');
-  const go = (path: '/expenses' | '/documents' | '/profile' | '/security' | '/status') => () => {
-    router.push(path);
-  };
+  const ai = session.permissions.includes('ai.assistant.use');
+  const go =
+    (
+      path:
+        | '/approvals'
+        | '/payslips'
+        | '/timesheet'
+        | '/goals'
+        | '/surveys'
+        | '/helpdesk'
+        | '/assistant'
+        | '/expenses'
+        | '/documents'
+        | '/profile'
+        | '/notification-settings'
+        | '/security'
+        | '/status',
+    ) =>
+    () => {
+      router.push(path);
+    };
   return (
     <Screen title="More">
       <Card>
@@ -26,6 +44,25 @@ export function MoreScreen() {
           </Text>
         ) : null}
       </Card>
+      {self ? (
+        <Card>
+          <ListRow
+            title="Approvals"
+            subtitle="Requests waiting for your decision"
+            onPress={go('/approvals')}
+          />
+          <ListRow title="Payslips" subtitle="Pay and tax documents" onPress={go('/payslips')} />
+          <ListRow
+            title="Timesheet"
+            subtitle="Log hours to your projects"
+            onPress={go('/timesheet')}
+          />
+          <ListRow title="Goals" subtitle="Progress and check-ins" onPress={go('/goals')} />
+          <ListRow title="Surveys" onPress={go('/surveys')} />
+          <ListRow title="Helpdesk" subtitle="Ask HR, IT or admin" onPress={go('/helpdesk')} />
+          {ai ? <ListRow title="HR assistant" onPress={go('/assistant')} /> : null}
+        </Card>
+      ) : null}
       <Card>
         {self ? (
           <ListRow title="Expenses" subtitle="Claims and receipts" onPress={go('/expenses')} />
@@ -38,6 +75,11 @@ export function MoreScreen() {
           />
         ) : null}
         {self ? <ListRow title="My profile" onPress={go('/profile')} /> : null}
+        <ListRow
+          title="Notifications"
+          subtitle="Push on this phone"
+          onPress={go('/notification-settings')}
+        />
         <ListRow
           title="Security"
           subtitle="App lock and data on this phone"

@@ -24,8 +24,8 @@ approval before the next phase starts.
 | 12a   | AI foundation & HR assistant: provider choice (Claude or OpenAI-compatible), organization opt-in, limits, usage & cost, PII masking, permission-aware policy Q&A (RAG over company documents and help articles), read-only self-service tools, AI audit   | ✅ pushed (`6d4d3ab`)                   |
 | 12b   | AI for modules: recruitment AI (parsing, matching, summaries), document intelligence & OCR (receipts), workforce insights, ticket triage, evaluation suite                                                                                                | ✅ pushed (`09bdb64`)                   |
 | 13    | Analytics & reporting: dashboards, employee/payroll/attendance/recruitment/attrition/performance analytics, report builder, export, scheduled reports, AI summaries                                                                                       | ✅ pushed (`6d61270`)                   |
-| 14a   | Employee app: attendance (location, QR, offline queue), leave, payslips, expenses with camera, documents, profile, offline read cache, biometric/PIN app lock                                                                                             | 🟡 in progress                          |
-| 14b   | Manager app and notifications: approvals, notification inbox, Expo push, timesheets, goals, surveys, helpdesk, AI assistant on mobile                                                                                                                     | ⏳                                      |
+| 14a   | Employee app: attendance (location, QR, offline queue), leave, payslips, expenses with camera, documents, profile, offline read cache, biometric/PIN app lock                                                                                             | ✅ pushed (`858e5da`)                   |
+| 14b   | Manager app and notifications: approvals, notification inbox, Expo push, timesheets, goals, surveys, helpdesk, AI assistant on mobile                                                                                                                     | 🟡 verified locally                     |
 | 15    | Integrations & production: email, SMS, WhatsApp, banking, biometric, calendar, accounting, e-signature, webhooks, production Docker, CI/CD, monitoring, logging, security audit, performance testing, backup & recovery, deployment                       | ⏳                                      |
 
 ## Carried forward from Phase 01
@@ -85,13 +85,23 @@ approval before the next phase starts.
 - Off-cycle runs (bonus, correction) and payroll variance analytics (Phase 13).
 - Batched/background calculation for very large runs (BullMQ), and mobile payslips (Phase 14).
 
+## Carried forward from Phase 14b
+
+- Expo push receipts are not polled (an accepted ticket counts as sent); a receipt check would
+  catch later delivery failures and expired credentials.
+- No retention purge for old notifications (kept indefinitely for now).
+- Finance and payroll queues (claims awaiting finance, payments to make) are not notified.
+- Real push needs an EAS project id and a development or store build; not tried on a phone here.
+- Mobile: trips, resignation, performance reviews and document generation stay on the web (their
+  notifications open the inbox); timesheet entries pick projects only (no work items).
+- Mobile E2E with Maestro, as in 14a.
+
 ## Carried forward from Phase 14a
 
 - Mobile E2E with Maestro on an Android emulator / development build (needs an AVD image and
   Maestro on the build machine or CI).
 - Offline leave requests and expense drafts (14a queues only clock-ins; other changes need a
   connection).
-- Push notifications, approvals and the other manager / engagement screens (Phase 14b).
 - Malware scanning of uploaded receipts and documents (Phase 15).
 
 ## Carried forward from Phase 13

@@ -65,6 +65,41 @@ All users share the password `Demo-Pass-2026`:
   seeded**; configure them under Payroll with sourced values.
 - Invitation e-mails are in Mailpit (http://localhost:8025).
 
+## What is covered (Phase 14b)
+
+- **API integration** (`notifications.int.test.ts`, 10 tests, own Redis database so other test
+  apps' workers cannot take its push jobs). A local HTTP server stands in for the Expo push
+  service:
+  - an attendance correction notifies the manager (title without personal details, detail in the
+    body without the reason); the decision notifies the requester and not the decider; leave goes
+    to the built-in approver;
+  - paging with `before`, read, read-all, another member's item → 404, another organization sees
+    nothing, limit 500 → 400;
+  - preferences (5 defaults, a category off, unknown category → 400); devices (non-Expo token →
+    400, a token moves across organizations and back, unregister);
+  - delivery: minimal text and identifiers only, `SENT`; muted category and no phone → `SKIPPED`;
+    service down → stays `PENDING`, `FAILED` after 3 attempts; `DeviceNotRegistered` removes the
+    device; title UPDATE and DELETE are refused by the database; no rows without tenant context.
+- **validation** (`notifications.test.ts`, 3 tests): list query, preferences, push tokens.
+- **web** (`notifications.test.tsx`, 4 tests): bell count, list loaded only when opened, open →
+  mark read and navigate, mark all read; the page pages older items, filters unread and switches
+  push per category; relative times.
+- **mobile** (Jest, 50 tests in 20 files; +15): inbox (open marks read and goes to the screen,
+  load older), deep-link mapping, push on (permission, Expo token with the EAS project id,
+  registration) and per-category switch, no EAS project → "not set up", token released before
+  sign-out; approvals merged from every source, approve, reject needs a reason; timesheet (weeks
+  start Monday, add entry and submit, hour rules, server error shown); survey answering (required
+  questions); goal check-in; helpdesk (raise in an active category, internal notes hidden,
+  reply); HR assistant (off for the organization, ask with sources).
+- **Not run:** real push to a phone — it needs a development build with an EAS project id
+  (`expo.extra.eas.projectId` or `EXPO_PUBLIC_EAS_PROJECT_ID`); Expo Go cannot receive it. Mobile
+  E2E (Maestro) as in 14a.
+
+To try push end to end: create an EAS project (`eas init`), build a development client
+(`eas build --profile development`), sign in on a phone and turn on push under More →
+Notifications. Then request leave as a report of that user: the manager's phone shows "Leave
+request waiting for your approval".
+
 ## What is covered (Phase 14a)
 
 - **API integration** (`time.int.test.ts`, +1 test): queued offline mobile punches — the device

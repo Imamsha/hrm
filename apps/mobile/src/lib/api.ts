@@ -2,6 +2,7 @@ import { ApiClientError, createApiClient } from '@hrm/api-client';
 import type { AuthTokens } from '@hrm/shared-types';
 import { QueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/auth-store';
+import { CACHE_MAX_AGE_MS } from './query-cache';
 import { secureTokens } from './secure-storage';
 
 /**
@@ -14,13 +15,19 @@ export const apiBaseUrl: string =
     ? configuredBaseUrl
     : 'http://localhost:3100/api/v1';
 
-let refreshInFlight: Promise<boolean> | null = null;
+export type RefreshOutcome = 'ok' | 'rejected' | 'offline';
 
-/** Rotates the keystore refresh token; concurrent callers share one request (rotation is single-use). */
-export function refreshAccessToken(): Promise<boolean> {
-  refreshInFlight ??= (async () => {
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+
+/**
+ * Rotates the keystore refresh token; concurrent callers share one request (rotation is
+ * single-use). Only a definitive 401 ends the session; network errors keep the stored token so
+ * the app can keep working offline (ADR-023).
+ */
+export function tryRefresh(): Promise<RefreshOutcome> {
+  refreshInFlight ??= (async (): Promise<RefreshOutcome> => {
     const refreshToken = await secureTokens.getRefreshToken();
-    if (!refreshToken) return false;
+    if (!refreshToken) return 'rejected';
     try {
       const tokens = await api.post<AuthTokens>(
         '/auth/refresh',
@@ -28,19 +35,23 @@ export function refreshAccessToken(): Promise<boolean> {
         { skipAuthRefresh: true },
       );
       await storeTokens(tokens);
-      return true;
+      return 'ok';
     } catch (err) {
-      // Only a definitive rejection ends the session; network errors keep the stored token.
       if (err instanceof ApiClientError && err.status === 401) {
         await secureTokens.clear();
         useAuth.getState().clear();
+        return 'rejected';
       }
-      return false;
+      return 'offline';
     }
   })().finally(() => {
     refreshInFlight = null;
   });
   return refreshInFlight;
+}
+
+export async function refreshAccessToken(): Promise<boolean> {
+  return (await tryRefresh()) === 'ok';
 }
 
 export async function storeTokens(tokens: AuthTokens): Promise<void> {
@@ -59,6 +70,8 @@ export function createQueryClient(): QueryClient {
     defaultOptions: {
       queries: {
         staleTime: 30_000,
+        // Kept as long as the offline cache may be (persisted queries must outlive it in memory).
+        gcTime: CACHE_MAX_AGE_MS,
         retry: (count, error) =>
           !(error instanceof ApiClientError && error.status >= 400 && error.status < 500) &&
           count < 2,
@@ -66,6 +79,9 @@ export function createQueryClient(): QueryClient {
     },
   });
 }
+
+/** The app's single query client (the layout provides it; sign-out clears it). */
+export const queryClient = createQueryClient();
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiClientError && error.isNetworkError)

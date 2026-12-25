@@ -23,8 +23,9 @@ approval before the next phase starts.
 | 11b   | Helpdesk, separation & compliance: ticketing, SLA, knowledge base, resignation & exit, compliance registers                                                                                                                                               | ✅ pushed (`b764230`)                   |
 | 12a   | AI foundation & HR assistant: provider choice (Claude or OpenAI-compatible), organization opt-in, limits, usage & cost, PII masking, permission-aware policy Q&A (RAG over company documents and help articles), read-only self-service tools, AI audit   | ✅ pushed (`6d4d3ab`)                   |
 | 12b   | AI for modules: recruitment AI (parsing, matching, summaries), document intelligence & OCR (receipts), workforce insights, ticket triage, evaluation suite                                                                                                | ✅ pushed (`09bdb64`)                   |
-| 13    | Analytics & reporting: dashboards, employee/payroll/attendance/recruitment/attrition/performance analytics, report builder, export, scheduled reports, AI summaries                                                                                       | 🟡 verified locally, awaiting approval  |
-| 14    | Complete React Native app: employee & manager apps, attendance, leave, payslips, expenses, documents, notifications, approvals, push, offline data, mobile security                                                                                       | ⏳                                      |
+| 13    | Analytics & reporting: dashboards, employee/payroll/attendance/recruitment/attrition/performance analytics, report builder, export, scheduled reports, AI summaries                                                                                       | ✅ pushed (`6d61270`)                   |
+| 14a   | Employee app: attendance (location, QR, offline queue), leave, payslips, expenses with camera, documents, profile, offline read cache, biometric/PIN app lock                                                                                             | 🟡 in progress                          |
+| 14b   | Manager app and notifications: approvals, notification inbox, Expo push, timesheets, goals, surveys, helpdesk, AI assistant on mobile                                                                                                                     | ⏳                                      |
 | 15    | Integrations & production: email, SMS, WhatsApp, banking, biometric, calendar, accounting, e-signature, webhooks, production Docker, CI/CD, monitoring, logging, security audit, performance testing, backup & recovery, deployment                       | ⏳                                      |
 
 ## Carried forward from Phase 01
@@ -83,6 +84,15 @@ approval before the next phase starts.
 - Investment proof verification workflow and declaration lock dates (Phase 11 workflows).
 - Off-cycle runs (bonus, correction) and payroll variance analytics (Phase 13).
 - Batched/background calculation for very large runs (BullMQ), and mobile payslips (Phase 14).
+
+## Carried forward from Phase 14a
+
+- Mobile E2E with Maestro on an Android emulator / development build (needs an AVD image and
+  Maestro on the build machine or CI).
+- Offline leave requests and expense drafts (14a queues only clock-ins; other changes need a
+  connection).
+- Push notifications, approvals and the other manager / engagement screens (Phase 14b).
+- Malware scanning of uploaded receipts and documents (Phase 15).
 
 ## Carried forward from Phase 13
 

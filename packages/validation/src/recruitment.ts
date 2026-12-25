@@ -10,7 +10,11 @@ import { nullableId, nullableText } from './structure.js';
 export const moneySchema = z
   .union([z.string().trim(), z.number()])
   .transform((v) => String(v))
-  .refine((v) => /^\d{1,12}(\.\d{1,2})?$/.test(v), 'Enter an amount with up to 2 decimals');
+  // abort: later checks (e.g. "above zero") parse the value as a Decimal and must not see junk.
+  .refine((v) => /^\d{1,12}(\.\d{1,2})?$/.test(v), {
+    message: 'Enter an amount with up to 2 decimals',
+    abort: true,
+  });
 
 const nullableMoney = z
   .union([moneySchema, z.literal(''), z.null()])

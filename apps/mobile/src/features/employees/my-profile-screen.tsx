@@ -18,7 +18,7 @@ function Row({ label, value }: { label: string; value: string | null | undefined
   );
 }
 
-/** Read-only self-service profile (editing is on the web app until Phase 13). */
+/** Read-only self-service profile; changes are requested through the web app. */
 export function MyProfileScreen() {
   const t = useTheme();
   const insets = useSafeAreaInsets();

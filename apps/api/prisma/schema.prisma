@@ -1366,6 +1366,8 @@ model TimeSettings {
   qrPunchEnabled      Boolean  @default(true) @map("qr_punch_enabled")
   geolocationRequired Boolean  @default(false) @map("geolocation_required")
   qrRotationSeconds   Int      @default(30) @map("qr_rotation_seconds") @db.SmallInt
+  /// Oldest offline mobile punch accepted, in hours (0 = offline clock-in disabled).
+  offlinePunchMaxHours Int     @default(12) @map("offline_punch_max_hours") @db.SmallInt
   createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -1456,10 +1458,15 @@ model AttendancePunch {
   branchId         String?        @map("branch_id") @db.Uuid
   note             String?        @db.VarChar(500)
   recordedByUserId String?        @map("recorded_by_user_id") @db.Uuid
+  /// Idempotency key from the mobile app's offline queue.
+  clientPunchId    String?        @map("client_punch_id") @db.Uuid
+  /// Captured on the device while offline; `punched_at` is the device time, `created_at` receipt.
+  capturedOffline  Boolean        @default(false) @map("captured_offline")
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   employee Employee @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Restrict)
 
+  @@unique([organizationId, clientPunchId])
   @@unique([employeeId, punchedAt, direction])
   @@index([organizationId, employeeId, punchedAt])
   @@index([organizationId, punchedAt])

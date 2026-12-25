@@ -8,9 +8,9 @@
 | Unit — API (incl. full Nest HTTP pipeline via Supertest) | Vitest 5 + SWC + Supertest                           | `apps/api/src/**/*.test.ts`                 | no                   |
 | Integration — API against real Postgres/Redis/S3         | Vitest 5 + Supertest + pg                            | `apps/api/test/integration/*.int.test.ts`   | **yes**              |
 | Component — web                                          | Vitest + React Testing Library + jsdom               | `packages/ui-web/src/**`, `apps/web/src/**` | no                   |
-| Component — mobile                                       | Jest (`jest-expo`) + React Native Testing Library 14 | `apps/mobile/src/**/*.test.tsx`             | no                   |
+| Component — mobile                                       | Jest (`jest-expo`) + React Native Testing Library 14 | `apps/mobile/src/**/*.test.{ts,tsx}`        | no                   |
 | E2E — web                                                | Playwright (desktop Chrome + Pixel 7)                | `apps/web/e2e`                              | yes (API + infra)    |
-| E2E — mobile                                             | Maestro                                              | Phase 13                                    | —                    |
+| E2E — mobile                                             | Maestro                                              | not yet (needs an emulator + dev build)     | —                    |
 | Load                                                     | k6                                                   | Phase 14                                    | —                    |
 
 Rule: tests may stub **network boundaries** (fetch) to exercise real client/UI code; they never
@@ -64,6 +64,36 @@ All users share the password `Demo-Pass-2026`:
 - All names, amounts and dates are fictional. **No payroll statutory rules or payroll runs are
   seeded**; configure them under Payroll with sourced values.
 - Invitation e-mails are in Mailpit (http://localhost:8025).
+
+## What is covered (Phase 14a)
+
+- **API integration** (`time.int.test.ts`, +1 test): queued offline mobile punches — the device
+  time is kept and flagged, a retry with the same `clientPunchId` is recorded once, another
+  employee's id gets 409, punches older than the configured window or in the future are refused,
+  0 hours turns offline punches off.
+- **validation** (+3 tests): offline punch rules (`time.test.ts`); a blank amount and a
+  non-numeric progress are reported as validation issues instead of throwing (`expenses.test.ts`,
+  `talent.test.ts`).
+- **api-client** (+1 test): `FormData` bodies are sent as multipart (no JSON content type).
+- **mobile** (Jest, 35 tests in 14 files). Native modules (keystore, AsyncStorage, NetInfo,
+  location, biometrics, screen capture, sharing) are in-memory stand-ins in `jest.setup.ts`;
+  `src/test/http.ts` routes `fetch` to canned API envelopes:
+  - punch queue: next direction counts queued punches; survives a restart; capped at 8; sent
+    oldest first; 5xx and network errors keep punches, a refused punch leaves with its reason;
+  - attendance screen: punch id sent; location only when required; permission denied; network
+    drop queues the punch; offline punches turned off; server refusal shown;
+  - session: offline start uses the cached session and resumes online; a 401 signs out; sign-out
+    offline removes tokens, cached session, read cache and punch queue;
+  - app lock: turning on confirms once and locks on the next start; unavailable without a device
+    lock; grace period; cancel does not count; five failures sign out;
+  - leave request (preview → send; preview problems; field errors), payslips (screen capture
+    blocked, opens the payslip), documents (accept, acknowledge, decline needs a reason; other
+    people's letters hidden), new expense claim (validation, inactive categories hidden, save →
+    open), kiosk token parser, rupee formatting, read-cache allowlist.
+- **Typecheck** regenerates Expo Router's typed routes first (`scripts/typed-routes.cjs`), so a
+  link to a missing screen fails `tsc`.
+- **Not run:** mobile E2E (Maestro) — this machine has no Android emulator image or Maestro; the
+  app was verified by component tests and an Android bundle (`expo export`).
 
 ## What is covered (Phase 13)
 

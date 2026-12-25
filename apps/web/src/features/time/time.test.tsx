@@ -46,7 +46,7 @@ const today: TodayAttendance = {
   punches: [],
   nextDirection: 'IN',
   timeZone: 'Asia/Kolkata',
-  allowed: { web: true, mobile: true, qr: true, geolocationRequired: false },
+  allowed: { web: true, mobile: true, qr: true, geolocationRequired: false, offlineMaxHours: 12 },
 };
 
 function rangeFor(from: string, to: string): AttendanceRangeItem {

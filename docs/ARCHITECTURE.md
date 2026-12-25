@@ -377,7 +377,26 @@ See ADR-012.
 - Web: `/analytics` (Recharts, validated categorical palette in `.viz-root`, table view for every
   chart) and `/reports` (builder, saved reports, registers, files).
 
-## 25. ADR index
+## 25. Mobile employee app (Phase 14a)
+
+- `apps/mobile` (Expo SDK 58, Expo Router). Bottom tabs Home, Attendance, Leave, Pay and More,
+  shown by permission; stack screens for kiosk QR scan, leave request, payslip, expense claims,
+  documents, profile, security and system status. Data comes from the existing `/me/*` and module
+  endpoints through `@hrm/api-client`, validated with `@hrm/validation` (ADR-023).
+- **Offline:** NetInfo drives TanStack Query's `onlineManager`. An allowlist of queries
+  (attendance, leave, the claim list) is persisted per user to AsyncStorage for 7 days; payslips,
+  documents and personal details never are. A clock-in made offline is queued in the keystore
+  with a `clientPunchId` and the device time and sent oldest first when the connection returns;
+  the API records a client id once and accepts offline punches up to
+  `time_settings.offline_punch_max_hours` old.
+- **Session:** refresh token in the keystore, access token in memory, the last session (no
+  tokens) in AsyncStorage so the app opens offline; only a 401 on refresh signs out. Sign-out
+  removes the tokens, cached session, read cache, punch queue and app-lock setting.
+- **App security:** optional biometric / device-PIN lock after 30 s in the background, five
+  failures sign out; payslips and documents block screen capture; a privacy cover hides the app
+  in the switcher. Files are downloaded to the cache, opened with the share sheet and deleted.
+
+## 26. ADR index
 
 | ADR                                                                     | Title                                                             |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -403,3 +422,4 @@ See ADR-012.
 | [020](architecture/ADR-020-ai-platform-assistant.md)                    | AI platform and HR assistant                                      |
 | [021](architecture/ADR-021-ai-features.md)                              | AI features in the modules                                        |
 | [022](architecture/ADR-022-analytics-reporting.md)                      | Analytics and reporting                                           |
+| [023](architecture/ADR-023-mobile-employee-app.md)                      | Mobile employee app: offline punches, read cache, app lock        |

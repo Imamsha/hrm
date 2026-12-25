@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -453,6 +454,81 @@ describe('attendance', () => {
     expect((await client.get(`/attendance/summary?date=${MON}`, worker.token)).status).toBe(403);
     const audit = await client.get('/audit-logs?search=attendance.manual_punch', owner.accessToken);
     expect(audit.body.data.length).toBeGreaterThanOrEqual(1);
+  });
+  it('accepts queued offline mobile punches once, within the configured window', async () => {
+    const settings = (hours: number) =>
+      client.put(
+        '/attendance/settings',
+        {
+          leaveYearStartMonth: 1,
+          webPunchEnabled: true,
+          mobilePunchEnabled: true,
+          qrPunchEnabled: true,
+          geolocationRequired: false,
+          qrRotationSeconds: 30,
+          offlinePunchMaxHours: hours,
+        },
+        owner.accessToken,
+      );
+    expect((await settings(12)).body.data.offlinePunchMaxHours).toBe(12);
+    const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    const offline = (body: object, token = worker.token) =>
+      client.post('/me/attendance/punches', { source: 'MOBILE', ...body }, token);
+
+    const id = randomUUID();
+    const capturedAt = ago(2);
+    const first = await offline({ direction: 'IN', clientPunchId: id, capturedAt });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.data.allowed.offlineMaxHours).toBe(12);
+    const recorded = (
+      first.body.data.punches as { punchedAt: string; capturedOffline: boolean }[]
+    ).filter((p) => p.capturedOffline);
+    expect(recorded).toHaveLength(1);
+    // The device time is kept, not the time it arrived.
+    expect(recorded[0]?.punchedAt).toBe(capturedAt);
+
+    // A retry from the queue (lost response) is recorded once.
+    const retry = await offline({ direction: 'IN', clientPunchId: id, capturedAt });
+    expect(retry.status).toBe(201);
+    expect(
+      (retry.body.data.punches as { capturedOffline: boolean }[]).filter((p) => p.capturedOffline),
+    ).toHaveLength(1);
+    // Someone else cannot reuse the id.
+    expect(
+      (await offline({ direction: 'IN', clientPunchId: id, capturedAt }, manager.token)).status,
+    ).toBe(409);
+
+    // Offline punches need a direction and an id, come only from the app, and never use a QR code.
+    const noDirection = await offline({ clientPunchId: randomUUID(), capturedAt });
+    expect(noDirection.status).toBe(400);
+    expect(noDirection.body.error.details[0].path).toBe('direction');
+    expect(
+      (
+        await client.post(
+          '/me/attendance/punches',
+          { source: 'WEB', direction: 'OUT', clientPunchId: randomUUID(), capturedAt },
+          worker.token,
+        )
+      ).status,
+    ).toBe(400);
+    const old = await offline({
+      direction: 'OUT',
+      clientPunchId: randomUUID(),
+      capturedAt: ago(13),
+    });
+    expect(old.status).toBe(400);
+    expect(old.body.error.message).toMatch(/regularization/);
+    const future = new Date(Date.now() + 10 * 60_000).toISOString();
+    expect(
+      (await offline({ direction: 'OUT', clientPunchId: randomUUID(), capturedAt: future })).status,
+    ).toBe(400);
+
+    // The organization can turn offline clock-in off.
+    await settings(0);
+    expect(
+      (await offline({ direction: 'OUT', clientPunchId: randomUUID(), capturedAt: ago(1) })).status,
+    ).toBe(403);
+    await settings(12);
   });
 });
 

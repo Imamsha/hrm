@@ -57,6 +57,8 @@ export interface PunchItem {
   latitude: string | null;
   longitude: string | null;
   note: string | null;
+  /** Captured on the phone while offline and sent later (Phase 14a). */
+  capturedOffline: boolean;
 }
 
 export interface AttendanceDayItem {
@@ -116,7 +118,14 @@ export interface TodayAttendance {
   /** What the next punch would be. */
   nextDirection: PunchDirectionValue;
   timeZone: string;
-  allowed: { web: boolean; mobile: boolean; qr: boolean; geolocationRequired: boolean };
+  allowed: {
+    web: boolean;
+    mobile: boolean;
+    qr: boolean;
+    geolocationRequired: boolean;
+    /** Oldest offline mobile punch accepted, in hours; 0 = offline clock-in disabled. */
+    offlineMaxHours: number;
+  };
 }
 
 /** Team/organization day overview. */
@@ -167,6 +176,7 @@ export interface TimeSettingsItem {
   qrPunchEnabled: boolean;
   geolocationRequired: boolean;
   qrRotationSeconds: number;
+  offlinePunchMaxHours: number;
 }
 
 export interface PunchImportResult {

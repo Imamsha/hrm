@@ -135,14 +135,46 @@ const coordinate = (limit: number) =>
     )
     .optional();
 
-export const punchSchema = z.object({
-  /** Leave empty to toggle (IN after OUT and vice versa). */
-  direction: z.enum(['IN', 'OUT']).optional(),
-  source: z.enum(['WEB', 'MOBILE']).default('WEB'),
-  qrToken: z.string().min(10).max(2000).optional(),
-  latitude: coordinate(90),
-  longitude: coordinate(180),
-});
+export const punchSchema = z
+  .object({
+    /** Leave empty to toggle (IN after OUT and vice versa). */
+    direction: z.enum(['IN', 'OUT']).optional(),
+    source: z.enum(['WEB', 'MOBILE']).default('WEB'),
+    qrToken: z.string().min(10).max(2000).optional(),
+    latitude: coordinate(90),
+    longitude: coordinate(180),
+    /** Idempotency key: a retried punch with the same id is recorded once. */
+    clientPunchId: z.uuid().optional(),
+    /** Device time of a punch captured offline (mobile only, with an explicit direction). */
+    capturedAt: z.iso.datetime({ offset: true }).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.capturedAt === undefined) return;
+    if (v.source !== 'MOBILE')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['capturedAt'],
+        message: 'Only the mobile app can send offline punches',
+      });
+    if (v.qrToken)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['qrToken'],
+        message: 'A QR code cannot be used offline',
+      });
+    if (!v.direction)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['direction'],
+        message: 'An offline punch needs its direction',
+      });
+    if (!v.clientPunchId)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['clientPunchId'],
+        message: 'An offline punch needs its id',
+      });
+  });
 
 export const manualPunchSchema = z.object({
   punchedAt: z.iso.datetime({ offset: true }),
@@ -198,6 +230,7 @@ export const timeSettingsSchema = z.object({
   qrPunchEnabled: z.boolean(),
   geolocationRequired: z.boolean(),
   qrRotationSeconds: z.coerce.number().int().min(15).max(300),
+  offlinePunchMaxHours: z.coerce.number().int().min(0).max(72).default(12),
 });
 
 // ------------------------------------------------------------------------------ leave

@@ -129,7 +129,9 @@ export function createApiClient(config: ApiClientConfig) {
     options: RequestOptions,
   ): Promise<ApiSuccess<T> | undefined> {
     const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
-    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    // Multipart bodies (file uploads) set their own boundary; everything else is JSON.
+    const multipart = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    if (options.body !== undefined && !multipart) headers['Content-Type'] = 'application/json';
     const token = await config.getAccessToken?.();
     if (token) headers.Authorization = `Bearer ${token}`;
 
@@ -147,7 +149,12 @@ export function createApiClient(config: ApiClientConfig) {
       response = await fetchImpl(buildUrl(config.baseUrl, path, options.query), {
         method,
         headers,
-        body: options.body === undefined ? null : JSON.stringify(options.body),
+        body:
+          options.body === undefined
+            ? null
+            : multipart
+              ? (options.body as FormData)
+              : JSON.stringify(options.body),
         signal: controller.signal,
         ...(config.credentials ? { credentials: config.credentials } : {}),
       });

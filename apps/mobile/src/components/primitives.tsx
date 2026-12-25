@@ -101,21 +101,24 @@ export function Button({
   label,
   onPress,
   loading,
+  disabled,
   variant = 'primary',
 }: {
   label: string;
   onPress: () => void;
   loading?: boolean;
+  disabled?: boolean;
   variant?: 'primary' | 'outline';
 }) {
   const t = useTheme();
   const primary = variant === 'primary';
+  const off = Boolean(loading) || Boolean(disabled);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ busy: Boolean(loading), disabled: Boolean(loading) }}
-      disabled={loading}
+      accessibilityState={{ busy: Boolean(loading), disabled: off }}
+      disabled={off}
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
@@ -123,7 +126,7 @@ export function Button({
           borderRadius: t.radius.lg,
           backgroundColor: primary ? t.colors.primary : 'transparent',
           borderColor: primary ? t.colors.primary : t.colors.input,
-          opacity: pressed || loading ? 0.85 : 1,
+          opacity: disabled ? 0.5 : pressed || loading ? 0.85 : 1,
         },
       ]}
     >

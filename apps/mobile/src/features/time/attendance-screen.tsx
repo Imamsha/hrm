@@ -1,58 +1,167 @@
-import type { TodayAttendance } from '@hrm/shared-types';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Card, Text } from '@/components/primitives';
+import { ApiClientError } from '@hrm/api-client';
+import type { AttendanceRangeItem, TodayAttendance } from '@hrm/shared-types';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Location from 'expo-location';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { Button, Card, StatusPill, Text } from '@/components/primitives';
+import { Banner, ListRow, QueryState, Screen } from '@/components/ui';
+import { useAuth } from '@/features/auth/auth-store';
 import { api, errorMessage } from '@/lib/api';
-import { useTheme } from '@/theme/theme';
-
-const time = (iso: string | null, timeZone: string) =>
-  iso
-    ? new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone })
-    : '—';
+import { time } from '@/lib/format';
+import { useOnline } from '@/lib/offline';
+import {
+  dismissRejected,
+  enqueuePunch,
+  newPunchId,
+  nextDirection,
+  TODAY_KEY,
+  usePunchQueue,
+} from './punch-queue';
 
 const hm = (m: number) => `${String(Math.floor(m / 60))}h ${String(m % 60)}m`;
 
-/** Clock in/out from the phone and see today's status. */
+const STATUS_LABEL: Record<string, string> = {
+  PRESENT: 'Present',
+  HALF_DAY: 'Half day',
+  ABSENT: 'Absent',
+  ON_LEAVE: 'On leave',
+  WEEKLY_OFF: 'Weekly off',
+  HOLIDAY: 'Holiday',
+  PENDING: 'Pending',
+};
+
+const monthRange = (d = new Date()) => {
+  const p = (n: number) => String(n).padStart(2, '0');
+  const y = d.getFullYear();
+  const m = d.getMonth() + 1;
+  return { from: `${String(y)}-${p(m)}-01`, to: `${String(y)}-${p(m)}-${p(d.getDate())}` };
+};
+
+/** Location at the moment of the punch, only when the organization requires it (ADR-023). */
+async function currentLocation(): Promise<{ latitude: string; longitude: string }> {
+  const permission = await Location.requestForegroundPermissionsAsync();
+  if (!permission.granted)
+    throw new Error(
+      'Allow location access for this app to clock in. Your organization requires it.',
+    );
+  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  return {
+    latitude: pos.coords.latitude.toFixed(6),
+    longitude: pos.coords.longitude.toFixed(6),
+  };
+}
+
+/** Clock in/out (online, offline-queued or with the kiosk QR code) and this month's days. */
 export function AttendanceScreen() {
-  const t = useTheme();
-  const insets = useSafeAreaInsets();
+  const router = useRouter();
   const queryClient = useQueryClient();
+  const online = useOnline();
+  const userId = useAuth((s) => s.session?.user.id);
+  const queue = usePunchQueue();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'success' | 'destructive'; text: string } | null>(
+    null,
+  );
   const today = useQuery({
-    queryKey: ['time', 'today'],
+    queryKey: TODAY_KEY,
     queryFn: () => api.get<TodayAttendance>('/me/attendance/today'),
   });
-  const punch = useMutation({
-    mutationFn: () => api.post<TodayAttendance>('/me/attendance/punches', { source: 'MOBILE' }),
-    onSuccess: (data) => {
-      queryClient.setQueryData(['time', 'today'], data);
-    },
+  const range = monthRange();
+  const month = useQuery({
+    queryKey: ['time', 'month', range.from],
+    queryFn: () => api.get<AttendanceRangeItem>('/me/attendance', { query: range }),
   });
 
   const d = today.data;
-  // Location capture needs a native module (planned with Phase 13); until then the app says so.
-  const blocked = d ? !d.allowed.mobile || d.allowed.geolocationRequired : false;
-  return (
-    <ScrollView
-      style={{ backgroundColor: t.colors.background }}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
-      refreshControl={
-        <RefreshControl
-          refreshing={today.isRefetching}
-          onRefresh={() => void today.refetch()}
-          tintColor={t.colors.primary}
-        />
+  const direction = nextDirection(d, queue.items);
+  const label = direction === 'IN' ? 'Clock in' : 'Clock out';
+  const offlineAllowed = (d?.allowed.offlineMaxHours ?? 0) > 0;
+
+  const queueOffline = async (
+    clientPunchId: string,
+    loc: { latitude: string; longitude: string } | null,
+  ) => {
+    if (!userId) return;
+    if (!offlineAllowed) throw new Error('You are offline, and offline clock-in is turned off.');
+    await enqueuePunch(userId, {
+      clientPunchId,
+      direction,
+      capturedAt: new Date().toISOString(),
+      ...(loc ?? {}),
+    });
+    setMessage({
+      tone: 'success',
+      text: `${label} saved on this phone at ${time(new Date().toISOString())}. It will be sent when you are online.`,
+    });
+  };
+
+  const punch = async () => {
+    if (!d) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const loc = d.allowed.geolocationRequired ? await currentLocation() : null;
+      // One id per tap: if the request reached the server before the connection dropped, the
+      // queued retry is recognised as the same punch instead of recorded twice.
+      const clientPunchId = newPunchId();
+      if (!online) {
+        await queueOffline(clientPunchId, loc);
+        return;
       }
+      try {
+        const next = await api.post<TodayAttendance>('/me/attendance/punches', {
+          source: 'MOBILE',
+          direction,
+          clientPunchId,
+          ...(loc ?? {}),
+        });
+        queryClient.setQueryData(TODAY_KEY, next);
+        setMessage({ tone: 'success', text: `${label} recorded.` });
+      } catch (err) {
+        if (err instanceof ApiClientError && err.isNetworkError)
+          await queueOffline(clientPunchId, loc);
+        else throw err;
+      }
+    } catch (err) {
+      setMessage({ tone: 'destructive', text: errorMessage(err) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const blockedReason = !d
+    ? null
+    : !d.allowed.mobile
+      ? d.allowed.qr
+        ? 'Clocking in from the app is turned off. Scan the kiosk QR code instead.'
+        : 'Clocking in from the app is turned off by your organization.'
+      : null;
+
+  return (
+    <Screen
+      title="Attendance"
+      refreshing={today.isRefetching}
+      onRefresh={() => {
+        void today.refetch();
+        void month.refetch();
+      }}
     >
-      <Text variant="title">Attendance</Text>
-      {today.isPending ? (
-        <Text muted>Loading…</Text>
-      ) : today.error ? (
-        <Card>
-          <Text variant="heading">Could not load today</Text>
-          <Text muted>{errorMessage(today.error)}</Text>
-        </Card>
-      ) : d ? (
+      {!online ? (
+        <Banner tone="warning">
+          {d
+            ? `You are offline. Showing what was last loaded${offlineAllowed ? '; clock-ins are saved and sent later' : ''}.`
+            : 'You are offline. Connect once to load your attendance.'}
+        </Banner>
+      ) : null}
+      <QueryState
+        pending={today.isPending && online}
+        error={today.error && !d ? errorMessage(today.error) : null}
+        errorTitle="Could not load today"
+        onRetry={() => void today.refetch()}
+      />
+      {d ? (
         <>
           <Card>
             <Text variant="caption" muted>
@@ -67,29 +176,104 @@ export function AttendanceScreen() {
               In {time(d.day.firstIn, d.timeZone)} · Out {time(d.day.lastOut, d.timeZone)} ·{' '}
               {hm(d.day.workedMinutes)}
             </Text>
-          </Card>
-          {blocked ? (
-            <Card>
-              <Text muted>
-                {d.allowed.mobile
-                  ? 'Your organization requires your location to clock in; use the web app or the kiosk QR code.'
-                  : 'Clocking in from the app is disabled; use the kiosk QR code.'}
+            {d.allowed.geolocationRequired ? (
+              <Text variant="caption" muted>
+                Your location is recorded with each punch.
               </Text>
-            </Card>
+            ) : null}
+          </Card>
+          {blockedReason ? (
+            <Banner>{blockedReason}</Banner>
           ) : (
+            <Button label={label} loading={busy} onPress={() => void punch()} />
+          )}
+          {d.allowed.qr ? (
             <Button
-              label={d.nextDirection === 'IN' ? 'Clock in' : 'Clock out'}
-              loading={punch.isPending}
+              label="Scan kiosk QR code"
+              variant="outline"
+              disabled={!online}
               onPress={() => {
-                punch.mutate();
+                router.push('/scan');
               }}
             />
-          )}
-          {punch.error ? <Text muted>{errorMessage(punch.error)}</Text> : null}
+          ) : null}
+          {message ? <Banner tone={message.tone}>{message.text}</Banner> : null}
         </>
       ) : null}
-    </ScrollView>
+
+      {queue.items.length ? (
+        <Card>
+          <Text variant="heading">Waiting to be sent</Text>
+          {queue.items.map((p) => (
+            <ListRow
+              key={p.clientPunchId}
+              title={p.direction === 'IN' ? 'Clock in' : 'Clock out'}
+              subtitle={`Saved offline at ${time(p.capturedAt)}`}
+            />
+          ))}
+          {queue.sending ? <Text muted>Sending…</Text> : null}
+        </Card>
+      ) : null}
+      {queue.rejected.length ? (
+        <Banner tone="destructive">
+          <Text variant="label">Some offline punches were not accepted</Text>
+          {queue.rejected.map((r) => (
+            <Text key={r.punch.clientPunchId} muted>
+              {r.punch.direction === 'IN' ? 'Clock in' : 'Clock out'} at {time(r.punch.capturedAt)}:{' '}
+              {r.message}
+            </Text>
+          ))}
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Button label="Dismiss" variant="outline" onPress={dismissRejected} />
+          </View>
+        </Banner>
+      ) : null}
+
+      {d?.punches.length ? (
+        <Card>
+          <Text variant="heading">Punches</Text>
+          {d.punches.map((p) => (
+            <ListRow
+              key={p.id}
+              title={`${p.direction === 'IN' ? 'In' : 'Out'} ${time(p.punchedAt, d.timeZone)}`}
+              subtitle={[
+                p.source === 'QR' ? 'Kiosk QR' : p.source.toLowerCase(),
+                p.capturedOffline ? 'sent later (offline)' : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            />
+          ))}
+        </Card>
+      ) : null}
+
+      {month.data ? (
+        <Card>
+          <Text variant="heading">This month</Text>
+          <Text muted>
+            Present {String(month.data.totals.present)} · Absent {String(month.data.totals.absent)}{' '}
+            · Leave {String(month.data.totals.onLeave)}
+          </Text>
+          {[...month.data.days].reverse().map((day) => (
+            <View
+              key={day.date}
+              style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}
+            >
+              <Text>{day.date}</Text>
+              <StatusPill
+                tone={
+                  day.status === 'PRESENT'
+                    ? 'success'
+                    : day.status === 'ABSENT'
+                      ? 'destructive'
+                      : 'neutral'
+                }
+                label={day.holidayName ?? STATUS_LABEL[day.status] ?? day.status}
+              />
+            </View>
+          ))}
+        </Card>
+      ) : null}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({ content: { padding: 16, gap: 12 } });

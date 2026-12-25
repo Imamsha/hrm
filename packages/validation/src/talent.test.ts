@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   courseModuleSchema,
+  goalCheckInSchema,
   goalSchema,
   learningAssignmentSchema,
   pipOutcomeSchema,
@@ -14,6 +15,11 @@ const id = (n: number) => `0195f1d2-0000-7000-8000-${String(n).padStart(12, '0')
 const ok = (r: { success: boolean }) => r.success;
 
 describe('performance', () => {
+  it('reports a non-numeric progress as a validation issue instead of throwing', () => {
+    const r = goalCheckInSchema.safeParse({ progress: 'abc', note: 'Update' });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.path).toEqual(['progress']);
+  });
   it('requires an ascending scale of at least two points', () => {
     expect(
       ok(

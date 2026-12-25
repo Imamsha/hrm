@@ -24,7 +24,8 @@ const decimalString = (max = 100) =>
     .transform((v) => String(v))
     .refine(
       (v) => /^-?\d{1,12}(\.\d{1,4})?$/.test(v) && dec(v).abs().lte(max),
-      `Enter a number up to ${String(max)}`,
+      // abort: refinements chained after this one parse the value as a Decimal.
+      { message: `Enter a number up to ${String(max)}`, abort: true },
     );
 const percent = decimalString(100).refine((v) => dec(v).gte(0), 'Enter 0 to 100');
 const codeSchema = z

@@ -44,6 +44,19 @@ describe('createApiClient', () => {
     expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer tok');
   });
 
+  it('sends FormData as multipart, without a JSON content type', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(jsonResponse(201, { success: true, data: null, meta }));
+    const form = new FormData();
+    form.append('file', new Blob(['x'], { type: 'image/jpeg' }), 'r.jpg');
+    await client(fetchMock, 'tok').post('/upload', form);
+    const init = fetchMock.mock.calls[0]?.[1];
+    expect(init?.body).toBe(form);
+    expect((init?.headers as Record<string, string>)['Content-Type']).toBeUndefined();
+    expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+  });
+
   it('maps the error envelope to ApiClientError', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       jsonResponse(400, {

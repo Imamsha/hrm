@@ -26,6 +26,14 @@ describe('expense claims', () => {
     expect(c.tripId).toBeNull();
     expect(ok(expenseClaimSchema.safeParse({ title: 'Empty', items: [] }))).toBe(false);
   });
+  it('reports a missing amount as a validation issue instead of throwing', () => {
+    const r = expenseClaimSchema.safeParse({
+      title: 'x',
+      items: [{ categoryId: id, date: '2026-11-10', description: 'x', originalAmount: '' }],
+    });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues.map((i) => i.path.join('.'))).toContain('items.0.originalAmount');
+  });
   it('validates exchange rates and amounts', () => {
     expect(exchangeRateSchema.parse(83.214567)).toBe('83.214567');
     expect(ok(exchangeRateSchema.safeParse('0'))).toBe(false);

@@ -51,6 +51,23 @@ describe('shift schemas', () => {
 });
 
 describe('attendance schemas', () => {
+  it('accepts offline mobile punches only with a direction and an id', () => {
+    const offline = {
+      source: 'MOBILE',
+      direction: 'IN',
+      clientPunchId: '0195f1d2-0000-7000-8000-000000000001',
+      capturedAt: '2026-12-25T09:01:00+05:30',
+    };
+    expect(punchSchema.safeParse(offline).success).toBe(true);
+    const paths = (v: object) =>
+      punchSchema.safeParse({ ...offline, ...v }).error?.issues.map((i) => i.path.join('.'));
+    expect(paths({ source: 'WEB' })).toEqual(['capturedAt']);
+    expect(paths({ direction: undefined })).toEqual(['direction']);
+    expect(paths({ clientPunchId: undefined })).toEqual(['clientPunchId']);
+    expect(paths({ qrToken: 'abcdefghijkl' })).toEqual(['qrToken']);
+    expect(paths({ capturedAt: '2026-12-25 09:01' })).toEqual(['capturedAt']);
+    expect(paths({ clientPunchId: 'not-a-uuid' })).toEqual(['clientPunchId']);
+  });
   it('validates punches, regularizations and ranges', () => {
     expect(punchSchema.parse({})).toEqual({ source: 'WEB' });
     expect(punchSchema.safeParse({ latitude: '95' }).success).toBe(false);

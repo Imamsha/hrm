@@ -770,6 +770,12 @@ const settingsFields: FieldDef[] = [
     label: 'Require location for web/mobile punches',
     kind: 'checkbox',
   },
+  {
+    name: 'offlinePunchMaxHours',
+    label: 'Accept offline mobile punches up to (hours, 0 = off)',
+    kind: 'number',
+    required: true,
+  },
 ];
 
 export function LeavePoliciesPage() {
@@ -880,6 +886,7 @@ export function LeavePoliciesPage() {
                     mobilePunchEnabled: String(settings.data.mobilePunchEnabled),
                     qrPunchEnabled: String(settings.data.qrPunchEnabled),
                     geolocationRequired: String(settings.data.geolocationRequired),
+                    offlinePunchMaxHours: String(settings.data.offlinePunchMaxHours),
                   }}
                   schema={timeSettingsSchema}
                   submit={(body) => api.put('/attendance/settings', body)}

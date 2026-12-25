@@ -25,6 +25,7 @@ export function toSettingsItem(s: Awaited<ReturnType<typeof timeSettings>>): Tim
     qrPunchEnabled: s.qrPunchEnabled,
     geolocationRequired: s.geolocationRequired,
     qrRotationSeconds: s.qrRotationSeconds,
+    offlinePunchMaxHours: s.offlinePunchMaxHours,
   };
 }
 

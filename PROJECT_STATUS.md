@@ -1,77 +1,82 @@
 # Project status
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-25_
 
 ## Current phase
 
-**Phase 13 — analytics & reporting: verified locally, awaiting owner approval.** Design:
-[ADR-022](docs/architecture/ADR-022-analytics-reporting.md).
+**Phase 14a — mobile employee app: built and verified locally, awaiting owner review.** Design:
+[ADR-023](docs/architecture/ADR-023-mobile-employee-app.md). Not committed yet.
 
-- Phases 01–12b: approved and pushed (Phase 12b = `09bdb64`); CI not checked from this machine
-  (no `gh` CLI).
-- Owner decisions for 13: everything in one phase; charts with Recharts; CSV, Excel and PDF
-  export; regulatory registers as configurable templates with a required source reference, none
-  pre-loaded.
+- Phases 01–13: approved and pushed (Phase 13 = `6d61270`); CI not checked from this machine (no
+  `gh` CLI).
+- Owner decisions for 14: split into 14a (employee app) and 14b (manager app, notifications and
+  push); push through the Expo push service (14b); offline read cache plus queued clock-in;
+  optional biometric / device-PIN app lock.
 
-**Next phase (after approval):** Phase 14 — complete React Native app.
+**Next phase (after approval):** Phase 14b — manager app, notification inbox and push.
 
-## Phase 13 verification (2026-12-16)
+## Phase 14a verification (2026-12-25)
 
-| Check                                                     | Result                                                                                                                                                                                                              |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm turbo run typecheck lint test build` (11 packages)  | ✅ 37/37 tasks (`--concurrency=2`)                                                                                                                                                                                  |
-| `pnpm format:check`                                       | ✅ clean                                                                                                                                                                                                            |
-| Unit/component tests                                      | ✅ API 146 · shared-types 3 · validation 105 · api-client 12 · design-tokens 38 · business-rules 146 · ui-web 12 · web 90 · mobile 8 (jest)                                                                         |
-| Integration tests (real Postgres/Redis/S3/Mailpit)        | ✅ 189/189 in 20 files; 14 new for Phase 13 (`reports.int.test.ts`); no schema drift                                                                                                                                |
-| Migrations                                                | ✅ 17 applied to dev and test (`20261216000000_analytics_reporting`: 5 tables)                                                                                                                                      |
-| Playwright E2E (production build + separate API on :3101) | ✅ 18 passed, 17 skipped by design (mobile duplicates), 1 failed under load (Phase 05 clock-in flow: a 5 s wait for the new employee page; passes alone in 16 s). New: dashboard → drill → run → CSV → save → Excel |
-| Charts checked by eye                                     | ✅ light and dark screenshots; fixed overlapping month labels, fractional count ticks, and series-coloured tooltip/legend text                                                                                      |
-| GitHub Actions                                            | ⏳ runs when Phase 13 is pushed                                                                                                                                                                                     |
+| Check                                                     | Result                                                                                                                                       |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm turbo run typecheck lint test build` (11 packages)  | ✅ 37/37 tasks (`--concurrency=2`); mobile build = Android bundle via `expo export`                                                          |
+| `pnpm format:check`                                       | ✅ clean                                                                                                                                     |
+| Unit/component tests                                      | ✅ API 146 · shared-types 3 · validation 108 · api-client 13 · design-tokens 38 · business-rules 146 · ui-web 12 · web 90 · mobile 35 (jest) |
+| Integration tests (real Postgres/Redis/S3/Mailpit)        | ✅ 190/190 in 20 files; 1 new for Phase 14a (offline punches in `time.int.test.ts`)                                                          |
+| Migrations                                                | ✅ 18 applied to dev and test (`20261225000000_mobile_offline_punches`); no schema drift                                                     |
+| Playwright E2E (production build + separate API on :3101) | ✅ 19 passed, 17 skipped by design (mobile duplicates), 0 failed                                                                             |
+| Mobile E2E (Maestro)                                      | ⚠️ not run: no Android emulator image or Maestro on this machine                                                                             |
 
-## Phase 13 delivered
+## Phase 14a delivered
 
-- **Dashboards** (`/analytics`, `analytics.dashboard.read`): workforce, attendance, leave,
-  payroll, recruitment, expenses, helpdesk and learning. Tiles and charts computed live **as the
-  viewer** (module permissions and scopes apply; a scoped user sees a note). Filters: date range,
-  company, department, branch (placement at the end of the period). Every chart has a table view
-  and a hover tooltip; clicking a category opens those records in the report builder. Optional
-  AI summary from the aggregates only.
-- **Report builder** (`/reports/new`): pick data (8 datasets), columns, filters, grouping (with
-  day/month/quarter/year buckets), totals, sort and an optional chart; run a preview; export
-  **CSV, Excel (.xlsx) or PDF**. Gender groups and pay totals under 5 people are hidden.
-- **Saved reports**: save, share with roles, archive. A shared report runs as whoever opens it,
-  so sharing never widens access.
-- **Schedules**: daily, weekly or monthly at an hour in the organization's time zone, for a
-  relative period, to chosen members. Runs as the owner every 15 minutes; recipients get an
-  e-mail **with a sign-in link, never the file**. Files are kept 30 days, then purged. Every run
-  and download is recorded.
-- **Registers**: saved reports of kind REGISTER with a **required source reference** and an
-  optional title block (form, establishment, address, registration numbers); the PDF prints both.
-  None is pre-loaded.
-- New dependencies, pinned: `recharts` 3.11.3 (web), `fflate` 0.8.3 (API).
+- **App structure:** bottom tabs Home, Attendance, Leave, Pay and More, shown by permission;
+  screens for the kiosk QR scanner, leave request, payslip detail, expense claims, documents,
+  profile, security and system status.
+- **Attendance:** clock in/out from the phone; location captured only when the organization
+  requires it; scan the kiosk's rotating QR code; **offline clock-in** saved on the phone and
+  sent when the connection returns (accepted up to `offlinePunchMaxHours`, default 12, set in
+  attendance settings on the web; 0 turns it off); punches sent later are marked "sent later
+  (offline)"; this month's days.
+- **Leave:** balances, requests (cancel), apply with a server check of days and balance first.
+- **Pay:** finalized payslips with earnings and deductions; PDF opened through the share sheet.
+- **Expenses:** claims list and detail, new claim with items, receipt photo from the camera or
+  the library, submit / cancel.
+- **Documents:** letters to accept or decline, my letters, policies to read and acknowledge, my
+  records.
+- **Offline read cache:** attendance, leave and the claim list stay readable offline for 7 days;
+  payslips, documents and personal details are never stored on the phone.
+- **App security:** optional biometric / device-PIN lock (30 s grace, 5 failures sign out);
+  payslips and documents block screenshots and recording; privacy cover in the app switcher;
+  sign-out removes everything the user left on the phone. Permissions are declared with their
+  purpose; storage and microphone permissions are blocked.
+- **API:** `POST /me/attendance/punches` takes `clientPunchId` (recorded once) and `capturedAt`
+  (offline mobile punches); new setting `offlinePunchMaxHours`. `@hrm/api-client` sends
+  `FormData` as multipart.
+- New dependencies (Expo SDK 58 versions via `expo install`): expo-location, expo-camera,
+  expo-local-authentication, expo-screen-capture, expo-image-picker, expo-file-system,
+  expo-sharing, expo-crypto, AsyncStorage, NetInfo, @expo/vector-icons, datetimepicker; TanStack
+  persist-client and async-storage-persister 5.105.1 (exact).
 
-## Assumptions (recorded in ADR-022; the owner may override)
+## Assumptions (recorded in ADR-023; the owner may override)
 
-1. Analytics are computed on demand: no warehouse or nightly snapshots.
-2. The minimum group size for gender and pay breakdowns is 5.
-3. Scheduled reports send a sign-in link, never the file as an attachment.
-4. Report files are kept for 30 days.
-5. Reports run as the viewer; schedules run as their owner. A recipient who did not produce a
-   file needs its permissions organization-wide to download it.
-6. Department, branch and company filters use each person's placement at the end of the period.
-7. In-memory limits: 100,000 source rows, 10,000 result rows, 92 days of attendance per request.
+1. Location is collected only when the organization requires it, and only at the moment of a punch.
+2. Queued punches are accepted for 12 hours by default; the organization can change or disable it.
+3. Payslips, documents and personal details are never stored on the phone.
+4. The app lock is optional per user (off by default) with a 30-second grace period.
+5. QR clock-in, leave requests and expense changes need a connection (only clock-ins queue).
 
-## Issues found and fixed during Phase 13
+## Issues found and fixed during Phase 14a
 
-1. Schedules were never claimed: Postgres keeps microseconds and JavaScript milliseconds, so an
-   equality check on the next run time failed. Claims now use "due at or before now".
-2. Creating a schedule with nested recipients failed under the composite foreign key; recipients
-   are now written separately.
-3. Saving a report did not check its sort keys; it now validates the full definition.
-4. Charts: overlapping month labels, fractional ticks on counts, tooltip and legend text drawn in
-   the series colour (dataviz review).
-5. Web tests run from Git Bash on `D:` vs `d:` load the test matchers twice and fail; run them via
-   `pnpm` from PowerShell (as the gate does).
+1. **Shared validation threw instead of reporting:** a blank expense amount (and a non-numeric
+   goal progress) reached `toDecimal` because Zod 4 keeps running later checks after a failed
+   one. The format checks now abort; the web forms benefit too.
+2. An online punch that failed on the network was queued under a new id; if the request had
+   reached the server it would have been recorded twice. It now reuses the same id.
+3. Queued punches were dropped on 401/429 responses; they are now kept for later.
+4. The cached session was planned for the keystore, whose values are size-limited; it moved to
+   app storage (no tokens in it).
+5. Typed routes are generated only by Metro, so `tsc` checked links against stale routes;
+   `typecheck` now regenerates them first.
 
 ## Known issues and risks
 
@@ -86,8 +91,10 @@ _Last updated: 2026-12-16_
 6. Local Node is 22.13.1 (22.22+ or 24 LTS recommended); MinIO was replaced by RustFS.
 7. Self-registered owners have no e-mail verification; there are no passkeys.
 8. Reference pickers load at most 200 options.
-9. Mobile has no payroll, recruitment, onboarding, expense, asset, performance, learning or
-   engagement screens yet (Phase 14).
+9. Mobile covers the employee self-service of 14a; manager approvals, notifications and push,
+   timesheets, goals, surveys, helpdesk and the assistant come in 14b. Mobile E2E (Maestro) has
+   not been run; the native features (camera, location, biometrics, screen capture) still need a
+   check on a real device or emulator with a development build.
 10. **Local machine:** with little free memory, the gate needs `--concurrency=2` and E2E needs
     `--workers=1` with a pre-started preview. Stopping a background `pnpm start` / `pnpm preview`
     can leave node holding the port. See `docs/TESTING_GUIDE.md`.
@@ -116,16 +123,18 @@ _Last updated: 2026-12-16_
 | 20261214000000_ai_platform                        | ✅  | ✅   |
 | 20261215000000_ai_features                        | ✅  | ✅   |
 | 20261216000000_analytics_reporting                | ✅  | ✅   |
+| 20261225000000_mobile_offline_punches             | ✅  | ✅   |
 
 ## Next recommended task
 
-1. Owner reviews Phase 13 (start the API and web with `pnpm dev`):
-   - **Analytics → Dashboards**: switch tabs, change the period and filters, open **Table** on a
-     chart, click a bar to drill into the builder;
-   - **Analytics → Reports → New report**: choose data, columns, filters and grouping, **Run**,
-     export CSV/Excel/PDF, **Save**, **Share** with a role, add a **schedule** (the e-mail arrives
-     in Mailpit at http://localhost:8025 with a link);
-   - **New register**: enter the source reference of the official form, a title block, export PDF;
-   - with AI on, **Summarise** on a dashboard or a grouped report.
+1. Owner reviews Phase 14a: `pnpm dev`, then open the app in a development build (`npx expo
+run:android` with an emulator or device; Expo Go lacks some native modules) with
+   `EXPO_PUBLIC_API_BASE_URL` pointing at the API:
+   - clock in and out; turn on "location required" on the web and clock in again; scan the kiosk
+     QR code (web **Attendance → Kiosk**);
+   - switch on airplane mode, clock in, reconnect: the punch is sent and marked offline;
+   - apply for leave; open a payslip PDF; create an expense claim, attach a receipt photo,
+     submit; accept a letter and acknowledge a policy;
+   - **More → Security**: turn on the app lock, send the app to the background for 30 s.
 2. Confirm or override the assumptions above.
-3. On approval: commit and push Phase 13, then start Phase 14.
+3. On approval: commit and push Phase 14a, then start Phase 14b.

@@ -55,6 +55,8 @@ import { timeSettings } from './time-settings.service.js';
 
 const P = PERMISSIONS;
 const DUPLICATE_WINDOW_MS = 60_000;
+/** Device clocks may run slightly ahead of the server. */
+const CLOCK_SKEW_MS = 2 * 60_000;
 /** How far back an employee may ask to regularize (product limit, not a legal rule). */
 export const REGULARIZATION_MAX_AGE_DAYS = 60;
 
@@ -66,6 +68,7 @@ const punchSelect = {
   latitude: true,
   longitude: true,
   note: true,
+  capturedOffline: true,
 } as const;
 
 function toPunch(p: Prisma.AttendancePunchGetPayload<{ select: typeof punchSelect }>): PunchItem {
@@ -77,6 +80,7 @@ function toPunch(p: Prisma.AttendancePunchGetPayload<{ select: typeof punchSelec
     latitude: p.latitude ? p.latitude.toFixed(6) : null,
     longitude: p.longitude ? p.longitude.toFixed(6) : null,
     note: p.note,
+    capturedOffline: p.capturedOffline,
   };
 }
 
@@ -147,6 +151,7 @@ export class AttendanceService {
         mobile: settings.mobilePunchEnabled,
         qr: settings.qrPunchEnabled,
         geolocationRequired: settings.geolocationRequired,
+        offlineMaxHours: settings.offlinePunchMaxHours,
       },
     };
   }
@@ -162,12 +167,40 @@ export class AttendanceService {
       // Serialize punches of one employee (toggle direction and duplicate checks).
       await tx.$queryRaw`SELECT id FROM employees WHERE id = ${employeeId}::uuid FOR UPDATE`;
       const s = await subjectOf(tx, employeeId);
+      // A retried punch (same client id) is recorded once: answer with today as it stands.
+      if (input.clientPunchId) {
+        const seen = await tx.attendancePunch.findFirst({
+          where: { clientPunchId: input.clientPunchId },
+          select: { employeeId: true },
+        });
+        if (seen) {
+          if (seen.employeeId !== employeeId || !s)
+            throw AppException.conflict('Duplicate punch id');
+          return this.todayOf(tx, s, organizationId);
+        }
+      }
       if (!s) throw AppException.notFound('Employee');
       if (s.status === 'SEPARATED') throw AppException.forbidden('Your employment has ended');
-      const today = zonedDate(new Date(), s.timeZone);
+      const now = Date.now();
+      const settings0 = await timeSettings(tx, organizationId);
+      let punchedAt = new Date(now);
+      if (input.capturedAt) {
+        const at = Date.parse(input.capturedAt);
+        if (settings0.offlinePunchMaxHours === 0)
+          throw AppException.forbidden('Offline clock-in is disabled; clock in again now');
+        if (at > now + CLOCK_SKEW_MS)
+          throw AppException.badRequest('The punch time is in the future', 'capturedAt');
+        if (now - at > settings0.offlinePunchMaxHours * 3_600_000)
+          throw AppException.badRequest(
+            `Offline punches older than ${String(settings0.offlinePunchMaxHours)} hours are not accepted; ask for a regularization`,
+            'capturedAt',
+          );
+        punchedAt = new Date(Math.min(at, now));
+      }
+      const today = zonedDate(punchedAt, s.timeZone);
       if (today < s.dateOfJoining)
         throw AppException.badRequest('You can clock in from your joining date', 'direction');
-      const settings = await timeSettings(tx, organizationId);
+      const settings = settings0;
 
       let source: 'WEB' | 'MOBILE' | 'QR' = input.source;
       let branchId: string | null = null;
@@ -187,7 +220,10 @@ export class AttendanceService {
         throw AppException.badRequest('Your location is required to clock in', 'latitude');
 
       const last = await tx.attendancePunch.findFirst({
-        where: { employeeId, punchedAt: { gte: new Date(Date.now() - 24 * 3_600_000) } },
+        where: {
+          employeeId,
+          punchedAt: { gte: new Date(punchedAt.getTime() - 24 * 3_600_000), lte: punchedAt },
+        },
         orderBy: { punchedAt: 'desc' },
         select: { direction: true, punchedAt: true },
       });
@@ -195,7 +231,7 @@ export class AttendanceService {
       if (
         last &&
         last.direction === direction &&
-        Date.now() - last.punchedAt.getTime() < DUPLICATE_WINDOW_MS
+        punchedAt.getTime() - last.punchedAt.getTime() < DUPLICATE_WINDOW_MS
       )
         throw AppException.conflict(
           `You already clocked ${direction === 'IN' ? 'in' : 'out'} a moment ago`,
@@ -205,7 +241,7 @@ export class AttendanceService {
         data: {
           organizationId,
           employeeId,
-          punchedAt: new Date(),
+          punchedAt,
           direction,
           source,
           latitude: input.latitude ?? null,
@@ -213,6 +249,8 @@ export class AttendanceService {
           ipAddress: ipAddress ?? null,
           branchId,
           recordedByUserId: principal.userId,
+          clientPunchId: input.clientPunchId ?? null,
+          capturedOffline: input.capturedAt !== undefined,
         },
       });
       return this.todayOf(tx, s, organizationId);

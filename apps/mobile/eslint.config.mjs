@@ -8,4 +8,9 @@ export default [
     files: ['**/*.test.tsx', '**/*.test.ts'],
     languageOptions: { globals: { ...globals.jest } },
   },
+  {
+    files: ['scripts/**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 ];

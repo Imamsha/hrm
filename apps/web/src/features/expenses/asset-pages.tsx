@@ -474,7 +474,7 @@ export function AssetPage() {
           </>
         }
       />
-      <div className="grid gap-4 xl:grid-cols-[1fr_24rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_24rem]">
         <div className="flex flex-col gap-4">
           <Card>
             <CardHeader>
@@ -662,8 +662,11 @@ function LicenseCard({ l }: { l: SoftwareLicenseItem }) {
         </div>
         <ul className="divide-y divide-border text-sm" aria-label={`Seats of ${l.name}`}>
           {l.assignees.map((a) => (
-            <li key={a.assignmentId} className="flex items-center gap-2 px-4 py-2">
-              <span className="min-w-0 flex-1">{a.employee.displayName}</span>
+            <li
+              key={a.assignmentId}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-2"
+            >
+              <span className="min-w-0 flex-1 basis-48 break-words">{a.employee.displayName}</span>
               <span className="text-muted-foreground">
                 since {new Date(a.assignedOn).toLocaleDateString()}
               </span>
@@ -740,7 +743,7 @@ export function LicensesPage() {
       ) : !licenses.data.length ? (
         <EmptyState title="No licences" />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {licenses.data.map((l) => (
             <LicenseCard key={l.id} l={l} />
           ))}
@@ -784,7 +787,7 @@ export function MyAssetsPage() {
       ) : mine.isError ? (
         <ErrorState description={errorMessage(mine.error)} />
       ) : (
-        <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_22rem]">
           <Card>
             <CardHeader>
               <CardTitle>Equipment</CardTitle>
@@ -797,7 +800,7 @@ export function MyAssetsPage() {
                       key={a.allocationId}
                       className="flex flex-wrap items-center gap-3 px-4 py-2"
                     >
-                      <span className="min-w-0 flex-1">
+                      <span className="min-w-0 flex-1 basis-48 break-words">
                         <span className="font-mono">{a.tag}</span> · {a.name}
                         <span className="block text-muted-foreground">
                           Since {a.allocatedOn}

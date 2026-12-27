@@ -20,6 +20,7 @@ import {
   Input,
   Select,
   Skeleton,
+  Table,
   Tabs,
   TabsContent,
   TabsList,
@@ -161,7 +162,7 @@ function ClientCard({ c, manage }: { c: ClientItem; manage: boolean }) {
         ) : null}
       </CardHeader>
       {open ? (
-        <CardContent className="grid gap-4 text-sm md:grid-cols-2">
+        <CardContent className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
           <div className="flex flex-col gap-1">
             <p className="font-medium">Contacts</p>
             {error ? <Alert tone="destructive">{error}</Alert> : null}
@@ -368,23 +369,25 @@ function NewInvoice({ onDone }: { onDone: (id: string) => void }) {
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormField label="Client" required>
-          <Select
-            value={v.clientId}
-            placeholder="Select…"
-            options={(clients.data ?? [])
-              .filter((c) => c.status === 'ACTIVE')
-              .map((c) => ({ value: c.id, label: `${c.name} (${c.currency})` }))}
-            onChange={(e) => {
-              setV({ ...v, clientId: e.target.value });
-            }}
-          />
-        </FormField>
+        <FormGrid>
+          <FormField label="Client" required>
+            <Select
+              value={v.clientId}
+              placeholder="Select…"
+              options={(clients.data ?? [])
+                .filter((c) => c.status === 'ACTIVE')
+                .map((c) => ({ value: c.id, label: `${c.name} (${c.currency})` }))}
+              onChange={(e) => {
+                setV({ ...v, clientId: e.target.value });
+              }}
+            />
+          </FormField>
+        </FormGrid>
         <fieldset className="flex flex-col gap-2 rounded border border-border p-3">
           <legend className="px-1 text-sm font-medium">
             Approved billable time (time & materials projects)
           </legend>
-          <FormGrid columns={3}>
+          <FormGrid>
             <FormField label="From">
               <Input
                 type="date"
@@ -530,7 +533,7 @@ function Configuration() {
   const taxes = useTaxRates();
   const settings = useBillingSettings();
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Tax rates</CardTitle>
@@ -639,7 +642,7 @@ export function BillingPage() {
           ) : (
             <Card>
               <CardContent className="p-0">
-                <table className="w-full text-sm" aria-label="Invoices">
+                <Table className="text-sm" aria-label="Invoices">
                   <thead className="text-left text-muted-foreground">
                     <tr>
                       <th className="px-3 py-2 font-normal">Invoice</th>
@@ -682,7 +685,7 @@ export function BillingPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </CardContent>
             </Card>
           )}
@@ -736,7 +739,7 @@ export function InvoiceView({ inv }: { inv: NonNullable<ReturnType<typeof useInv
             {inv.currency}
           </p>
         </div>
-        <table className="w-full" aria-label="Invoice lines">
+        <Table aria-label="Invoice lines">
           <thead className="text-left text-muted-foreground">
             <tr>
               <th className="py-1 font-normal">Description</th>
@@ -795,7 +798,7 @@ export function InvoiceView({ inv }: { inv: NonNullable<ReturnType<typeof useInv
               <td className="py-1 text-right">{inv.balance}</td>
             </tr>
           </tfoot>
-        </table>
+        </Table>
         {inv.notes ? (
           <p className="whitespace-pre-wrap text-muted-foreground">{inv.notes}</p>
         ) : null}

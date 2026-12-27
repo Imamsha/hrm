@@ -18,6 +18,7 @@ import { Link, useSearchParams } from 'react-router';
 import { Page, PageHeader } from '@/app/layout/page';
 import { useRefOptions } from '@/features/structure/api';
 import { api, errorMessage } from '@/lib/api';
+import { newId } from '@/lib/id';
 import { clock, useKioskToken } from './time-api';
 
 /** Opened by scanning a kiosk QR code: records a QR punch for the signed-in employee. */
@@ -25,8 +26,13 @@ export function QrClockInPage() {
   const [params] = useSearchParams();
   const token = params.get('t') ?? '';
   const started = useRef(false);
+  const punchId = useRef(newId());
   const punch = useMutation({
-    mutationFn: () => api.post<TodayAttendance>('/me/attendance/punches', { qrToken: token }),
+    mutationFn: () =>
+      api.post<TodayAttendance>('/me/attendance/punches', {
+        qrToken: token,
+        clientPunchId: punchId.current,
+      }),
   });
   useEffect(() => {
     // One punch per scan, even under React strict-mode double effects.

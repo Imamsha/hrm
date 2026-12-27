@@ -1,10 +1,18 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { summarizeDays, zonedDate } from '@hrm/business-rules';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import {
+  checkLocation,
+  coverageOn,
+  type LeaveSession,
+  type LocationProblem,
+  summarizeDays,
+  zonedDate,
+} from '@hrm/business-rules';
 import {
   type AttendanceDayItem,
   type AttendanceRangeItem,
   type AttendanceStatusValue,
   type AttendanceSummaryItem,
+  ErrorCode,
   type KioskToken,
   type PaginatedResult,
   PERMISSIONS,
@@ -45,6 +53,14 @@ import {
 } from '../employees/employee-scope.js';
 import { KioskTokens } from './kiosk-token.js';
 import {
+  approvedPeriods,
+  dayConflict,
+  lockEmployee,
+  mapTimeWriteError,
+  workDateOf,
+} from './time-conflicts.js';
+import {
+  employeeShifts,
   evaluateRange,
   isSelfSubject,
   loadSubject,
@@ -61,6 +77,13 @@ const CLOCK_SKEW_MS = 2 * 60_000;
 /** How far back an employee may ask to regularize (product limit, not a legal rule). */
 export const REGULARIZATION_MAX_AGE_DAYS = 60;
 
+const ON_LEAVE = (date: string) =>
+  `You are on approved leave on ${date}. Cancel the leave or ask your manager before clocking in.`;
+const METHOD_LABEL = { WEB: 'the web', MOBILE: 'the mobile app', QR: 'the kiosk QR code' } as const;
+const NO_PLACE = { latitude: null, longitude: null, accuracyMeters: null, locatedAt: null };
+const distanceText = (m: number) =>
+  m < 1000 ? `${String(m)} m` : `${(m / 1000).toFixed(m < 10_000 ? 1 : 0)} km`;
+
 const punchSelect = {
   id: true,
   punchedAt: true,
@@ -70,20 +93,65 @@ const punchSelect = {
   longitude: true,
   note: true,
   capturedOffline: true,
+  workMode: true,
+  distanceMeters: true,
+  accuracyMeters: true,
 } as const;
 
-function toPunch(p: Prisma.AttendancePunchGetPayload<{ select: typeof punchSelect }>): PunchItem {
+/**
+ * `precise` includes where the punch was made. Only the employee and people who may manage
+ * attendance see it; others see whether it was made at the office.
+ */
+function toPunch(
+  p: Prisma.AttendancePunchGetPayload<{ select: typeof punchSelect }>,
+  precise: boolean,
+): PunchItem {
   return {
     id: p.id,
     punchedAt: p.punchedAt.toISOString(),
     direction: p.direction,
     source: p.source,
-    latitude: p.latitude ? p.latitude.toFixed(6) : null,
-    longitude: p.longitude ? p.longitude.toFixed(6) : null,
+    latitude: precise && p.latitude ? p.latitude.toFixed(6) : null,
+    longitude: precise && p.longitude ? p.longitude.toFixed(6) : null,
     note: p.note,
     capturedOffline: p.capturedOffline,
+    workMode: p.workMode,
+    distanceMeters: precise ? p.distanceMeters : null,
+    accuracyMeters: precise ? p.accuracyMeters : null,
   };
 }
+
+type Method = 'WEB' | 'MOBILE' | 'QR';
+type Settings = Awaited<ReturnType<typeof timeSettings>>;
+
+/** The attendance rules of the employee's branch location. */
+interface Office {
+  name: string;
+  point: { latitude: number; longitude: number } | null;
+  radiusMeters: number;
+  methods: Method[];
+}
+
+const LOCATION_MESSAGE: Record<LocationProblem, string> = {
+  MISSING: 'Your location is required to clock in. Allow location access and try again.',
+  INVALID: 'Your device sent an invalid location. Turn location services on and try again.',
+  STALE: 'Your location is out of date. Wait for a new position and try again.',
+  INACCURATE:
+    'Your location is not accurate enough. Move near a window or turn on precise location.',
+  OUTSIDE: 'You are outside the area where you can clock in.',
+};
+
+/** Fields of a punch that describe where it was made. */
+type Place = Pick<
+  Prisma.AttendancePunchUncheckedCreateInput,
+  | 'workMode'
+  | 'latitude'
+  | 'longitude'
+  | 'distanceMeters'
+  | 'accuracyMeters'
+  | 'locatedAt'
+  | 'branchId'
+>;
 
 const regSelect = {
   id: true,
@@ -130,11 +198,18 @@ export class AttendanceService {
     const settings = await timeSettings(tx, organizationId);
     const today = zonedDate(new Date(), s.timeZone);
     const days = (await evaluateRange(tx, [s], today, today)).get(s.id) ?? [];
-    const last = await tx.attendancePunch.findFirst({
-      where: { employeeId: s.id, punchedAt: { gte: new Date(Date.now() - 24 * 3_600_000) } },
-      orderBy: { punchedAt: 'desc' },
-      select: { direction: true },
-    });
+    const now = new Date();
+    const workDate = await this.workDate(tx, s, now);
+    const last = await this.lastInWorkDay(tx, s, now, workDate);
+    const [leave, wfh, office] = await Promise.all([
+      this.coverage(tx, 'LEAVE', s.id, workDate.date),
+      this.coverage(tx, 'WFH', s.id, workDate.date),
+      this.officeOf(tx, s.attributes.branchId ?? null, settings),
+    ]);
+    const geofence = settings.geofenceEnabled && !wfh;
+    const permits = (m: Method, enabled: boolean) =>
+      enabled &&
+      (wfh === 'FULL' ? m !== 'QR' : !office?.methods.length || office.methods.includes(m));
     const punches = await tx.attendancePunch.findMany({
       where: {
         employeeId: s.id,
@@ -145,17 +220,175 @@ export class AttendanceService {
     });
     return {
       day: days[0] ?? blankDay(today),
-      punches: punches.map(toPunch),
+      punches: punches.map((p) => toPunch(p, true)),
       nextDirection: last?.direction === 'IN' ? 'OUT' : 'IN',
       timeZone: s.timeZone,
       allowed: {
-        web: settings.webPunchEnabled,
-        mobile: settings.mobilePunchEnabled,
-        qr: settings.qrPunchEnabled,
-        geolocationRequired: settings.geolocationRequired,
+        web: permits('WEB', settings.webPunchEnabled),
+        mobile: permits('MOBILE', settings.mobilePunchEnabled),
+        qr: permits('QR', settings.qrPunchEnabled),
+        geolocationRequired: (settings.geolocationRequired && !wfh) || geofence,
+        geofence,
+        office: office ? { name: office.name, radiusMeters: office.radiusMeters } : null,
+        maxAccuracyMeters: settings.locationMaxAccuracyMeters,
         offlineMaxHours: settings.offlinePunchMaxHours,
       },
+      blockedReason: leave === 'FULL' ? ON_LEAVE(workDate.date) : null,
     };
+  }
+
+  // ------------------------------------------------------------------ rules of a work day
+
+  /** The work day an instant belongs to, and whether a shift defines it. */
+  private async workDate(tx: TenantTransaction, s: Subject, at: Date) {
+    const local = zonedDate(at, s.timeZone);
+    const shifts = await employeeShifts(tx, [s.id], addDays(local, -1), addDays(local, 1));
+    const date = workDateOf(at, s.timeZone, (d) => shifts(s.id, d).shift);
+    return { date, hasShift: shifts(s.id, date).shift !== null };
+  }
+
+  /**
+   * The latest punch of the same work day before `at`. Without a shift there is no window to
+   * tell a late clock-out from a new day, so the previous 24 hours count.
+   */
+  private async lastInWorkDay(
+    tx: TenantTransaction,
+    s: Subject,
+    at: Date,
+    workDate: { date: string; hasShift: boolean },
+  ) {
+    const last = await tx.attendancePunch.findFirst({
+      where: {
+        employeeId: s.id,
+        punchedAt: { gte: new Date(at.getTime() - 36 * 3_600_000), lte: at },
+      },
+      orderBy: { punchedAt: 'desc' },
+      select: { direction: true, punchedAt: true, workDate: true },
+    });
+    if (!last) return null;
+    if (!workDate.hasShift)
+      return at.getTime() - last.punchedAt.getTime() <= 24 * 3_600_000 ? last : null;
+    const date = last.workDate
+      ? isoDate(last.workDate)
+      : (await this.workDate(tx, s, last.punchedAt)).date;
+    return date === workDate.date ? last : null;
+  }
+
+  private async coverage(
+    tx: TenantTransaction,
+    kind: 'LEAVE' | 'WFH',
+    employeeId: string,
+    date: string,
+  ) {
+    return coverageOn(date, await approvedPeriods(tx, kind, employeeId, date, date));
+  }
+
+  /** Attendance rules of a branch: its location's radius and methods, else the defaults. */
+  private async officeOf(
+    tx: TenantTransaction,
+    branchId: string | null,
+    settings: Settings,
+  ): Promise<Office | null> {
+    if (!branchId) return null;
+    const branch = await tx.branch.findFirst({
+      where: { id: branchId },
+      select: {
+        name: true,
+        location: {
+          select: {
+            latitude: true,
+            longitude: true,
+            attendanceRadiusMeters: true,
+            attendanceMethods: true,
+          },
+        },
+      },
+    });
+    if (!branch) return null;
+    const l = branch.location;
+    return {
+      name: branch.name,
+      point:
+        l?.latitude && l.longitude
+          ? { latitude: l.latitude.toNumber(), longitude: l.longitude.toNumber() }
+          : null,
+      radiusMeters: l?.attendanceRadiusMeters ?? settings.geofenceRadiusMeters,
+      methods: (l?.attendanceMethods ?? []) as Method[],
+    };
+  }
+
+  /**
+   * Decides where a web or mobile punch was made, or refuses it. On a work-from-home day no
+   * position is needed and none is kept.
+   */
+  private async place(
+    tx: TenantTransaction,
+    s: Subject,
+    settings: Settings,
+    input: z.output<typeof punchSchema>,
+    at: Date,
+    wfh: LeaveSession | null,
+  ): Promise<Place> {
+    if (wfh === 'FULL') return { workMode: 'WFH' };
+    const branchId = s.attributes.branchId ?? null;
+    const office = await this.officeOf(tx, branchId, settings);
+    if (office?.methods.length && !office.methods.includes(input.source) && !wfh)
+      throw AppException.forbidden(
+        `${office.name} does not allow clocking in from ${input.source === 'WEB' ? 'the web' : 'the mobile app'}; use ${office.methods.map((m) => METHOD_LABEL[m]).join(' or ')}`,
+      );
+    const fix =
+      input.latitude !== undefined && input.longitude !== undefined
+        ? {
+            latitude: Number(input.latitude),
+            longitude: Number(input.longitude),
+            accuracyMeters: input.accuracy ?? null,
+            measuredAt: input.locatedAt ? new Date(input.locatedAt) : null,
+          }
+        : null;
+    const kept: Place = {
+      latitude: input.latitude ?? null,
+      longitude: input.longitude ?? null,
+      accuracyMeters: input.accuracy === undefined ? null : Math.round(input.accuracy),
+      locatedAt: fix?.measuredAt ?? null,
+    };
+    const enforced = settings.geofenceEnabled && !wfh;
+    if (!enforced && settings.geolocationRequired && !fix && !wfh)
+      throw AppException.badRequest(LOCATION_MESSAGE.MISSING, 'latitude');
+    if (enforced && !office?.point)
+      throw AppException.conflict(
+        office
+          ? `No office location is set up for ${office.name}. Ask HR to add its coordinates, or use the kiosk QR code.`
+          : 'You are not assigned to a branch, so your location cannot be checked. Ask HR to assign one.',
+      );
+    if (!office?.point)
+      return { ...kept, workMode: wfh ? 'WFH' : 'UNVERIFIED', ...(wfh ? NO_PLACE : {}) };
+    const check = checkLocation(
+      fix,
+      {
+        office: office.point,
+        radiusMeters: office.radiusMeters,
+        maxAccuracyMeters: settings.locationMaxAccuracyMeters,
+        maxAgeSeconds: settings.locationMaxAgeSeconds,
+      },
+      at,
+    );
+    if (!check.problem)
+      return { ...kept, workMode: 'OFFICE', distanceMeters: check.distanceMeters, branchId };
+    // On a half work-from-home day the punch may be made from either place.
+    if (wfh) return { workMode: 'WFH' };
+    if (enforced) {
+      const detail =
+        check.problem === 'OUTSIDE'
+          ? ` You are ${distanceText(check.distanceMeters ?? 0)} from ${office.name}; the limit is ${String(office.radiusMeters)} m.`
+          : check.problem === 'INACCURATE'
+            ? ` It is accurate to ${String(Math.round(input.accuracy ?? 0))} m; ${String(settings.locationMaxAccuracyMeters)} m or better is needed.`
+            : '';
+      const message = LOCATION_MESSAGE[check.problem] + detail;
+      throw new AppException(ErrorCode.VALIDATION_FAILED, message, HttpStatus.BAD_REQUEST, [
+        { path: 'latitude', message, code: `LOCATION_${check.problem}` },
+      ]);
+    }
+    return { ...kept, workMode: 'UNVERIFIED', distanceMeters: check.distanceMeters };
   }
 
   punch(
@@ -167,7 +400,7 @@ export class AttendanceService {
     return this.prisma.withTenant(async (tx) => {
       const employeeId = await selfEmployeeId(tx, principal);
       // Serialize punches of one employee (toggle direction and duplicate checks).
-      await tx.$queryRaw`SELECT id FROM employees WHERE id = ${employeeId}::uuid FOR UPDATE`;
+      await lockEmployee(tx, employeeId);
       const s = await subjectOf(tx, employeeId);
       // A retried punch (same client id) is recorded once: answer with today as it stands.
       if (input.clientPunchId) {
@@ -199,8 +432,8 @@ export class AttendanceService {
           );
         punchedAt = new Date(Math.min(at, now));
       }
-      const today = zonedDate(punchedAt, s.timeZone);
-      if (today < s.dateOfJoining)
+      const workDate = await this.workDate(tx, s, punchedAt);
+      if (workDate.date < s.dateOfJoining)
         throw AppException.badRequest('You can clock in from your joining date', 'direction');
       const settings = settings0;
 
@@ -218,43 +451,61 @@ export class AttendanceService {
       } else if (source === 'MOBILE' && !settings.mobilePunchEnabled) {
         throw AppException.forbidden('Clocking in from the mobile app is disabled');
       }
-      if (settings.geolocationRequired && source !== 'QR' && (!input.latitude || !input.longitude))
-        throw AppException.badRequest('Your location is required to clock in', 'latitude');
+      if ((await this.coverage(tx, 'LEAVE', s.id, workDate.date)) === 'FULL')
+        throw dayConflict(ON_LEAVE(workDate.date), 'LEAVE_CONFLICT');
+      const wfh = await this.coverage(tx, 'WFH', s.id, workDate.date);
+      let place: Place;
+      if (source === 'QR') {
+        if (wfh === 'FULL')
+          throw dayConflict(
+            `You have approved work from home on ${workDate.date}. Cancel it to clock in at the office, or clock in from the app.`,
+            'WFH_CONFLICT',
+            'qrToken',
+          );
+        const kiosk = await this.officeOf(tx, branchId, settings);
+        if (kiosk?.methods.length && !kiosk.methods.includes('QR'))
+          throw AppException.forbidden(`${kiosk.name} does not allow QR clock-in`);
+        place = { workMode: 'OFFICE', branchId };
+      } else {
+        place = await this.place(tx, s, settings, input, punchedAt, wfh);
+      }
 
-      const last = await tx.attendancePunch.findFirst({
-        where: {
-          employeeId,
-          punchedAt: { gte: new Date(punchedAt.getTime() - 24 * 3_600_000), lte: punchedAt },
-        },
-        orderBy: { punchedAt: 'desc' },
-        select: { direction: true, punchedAt: true },
-      });
+      const last = await this.lastInWorkDay(tx, s, punchedAt, workDate);
       const direction = input.direction ?? (last?.direction === 'IN' ? 'OUT' : 'IN');
-      if (
-        last &&
-        last.direction === direction &&
-        punchedAt.getTime() - last.punchedAt.getTime() < DUPLICATE_WINDOW_MS
-      )
-        throw AppException.conflict(
-          `You already clocked ${direction === 'IN' ? 'in' : 'out'} a moment ago`,
-        );
+      if (last) {
+        const at = new Intl.DateTimeFormat('en-GB', {
+          timeZone: s.timeZone,
+          hour: '2-digit',
+          minute: '2-digit',
+        }).format(last.punchedAt);
+        const verb = last.direction === 'IN' ? 'in' : 'out';
+        if (last.direction === direction)
+          throw dayConflict(`You already clocked ${verb} at ${at}`, 'DUPLICATE_PUNCH');
+        // Without a direction a repeated request would flip in and out: treat it as a repeat.
+        if (
+          !input.direction &&
+          punchedAt.getTime() - last.punchedAt.getTime() < DUPLICATE_WINDOW_MS
+        )
+          throw dayConflict(`You clocked ${verb} a moment ago, at ${at}`, 'DUPLICATE_PUNCH');
+      }
 
-      await tx.attendancePunch.create({
-        data: {
-          organizationId,
-          employeeId,
-          punchedAt,
-          direction,
-          source,
-          latitude: input.latitude ?? null,
-          longitude: input.longitude ?? null,
-          ipAddress: ipAddress ?? null,
-          branchId,
-          recordedByUserId: principal.userId,
-          clientPunchId: input.clientPunchId ?? null,
-          capturedOffline: input.capturedAt !== undefined,
-        },
-      });
+      await tx.attendancePunch
+        .create({
+          data: {
+            organizationId,
+            employeeId,
+            punchedAt,
+            direction,
+            source,
+            ...place,
+            workDate: toDate(workDate.date),
+            ipAddress: ipAddress ?? null,
+            recordedByUserId: principal.userId,
+            clientPunchId: input.clientPunchId ?? null,
+            capturedOffline: input.capturedAt !== undefined,
+          },
+        })
+        .catch(mapTimeWriteError);
       return this.todayOf(tx, s, organizationId);
     });
   }
@@ -295,14 +546,21 @@ export class AttendanceService {
   ): Promise<PunchItem[]> {
     return this.prisma.withTenant(async (tx) => {
       const id = employeeId === 'self' ? await selfEmployeeId(tx, principal) : employeeId;
-      await loadSubject(tx, principal, id, employeeId === 'self' ? null : P.ATTENDANCE_RECORD_READ);
+      const s = await loadSubject(
+        tx,
+        principal,
+        id,
+        employeeId === 'self' ? null : P.ATTENDANCE_RECORD_READ,
+      );
+      const precise =
+        isSelfSubject(principal, s) || can(principal, P.ATTENDANCE_RECORD_MANAGE, s.attributes);
       const rows = await tx.attendancePunch.findMany({
         where: { employeeId: id, punchedAt: { gte: toDate(from), lt: toDate(addDays(to, 1)) } },
         orderBy: { punchedAt: 'asc' },
         select: punchSelect,
         take: 2000,
       });
-      return rows.map(toPunch);
+      return rows.map((r) => toPunch(r, precise));
     });
   }
 
@@ -367,6 +625,7 @@ export class AttendanceService {
           firstIn: d.firstIn,
           lastOut: d.lastOut,
           lateMinutes: d.lateMinutes,
+          wfh: d.wfh,
         });
       }
       return out;
@@ -388,6 +647,15 @@ export class AttendanceService {
       const at = new Date(input.punchedAt);
       if (at.getTime() > Date.now() + 5 * 60_000)
         throw AppException.badRequest('Punches cannot be in the future', 'punchedAt');
+      await lockEmployee(tx, employeeId);
+      const { date } = await this.workDate(tx, s, at);
+      if ((await this.coverage(tx, 'LEAVE', s.id, date)) === 'FULL')
+        throw dayConflict(
+          `Approved leave covers ${date}; cancel it first`,
+          'LEAVE_CONFLICT',
+          'punchedAt',
+        );
+      const wfh = await this.coverage(tx, 'WFH', s.id, date);
       const row = await tx.attendancePunch
         .create({
           data: {
@@ -398,13 +666,15 @@ export class AttendanceService {
             source: 'MANUAL',
             note: input.note,
             recordedByUserId: principal.userId,
+            workDate: toDate(date),
+            workMode: wfh === 'FULL' ? 'WFH' : 'UNVERIFIED',
           },
           select: punchSelect,
         })
         .catch((err: unknown) => {
           if ((err as { code?: string }).code === 'P2002')
             throw AppException.conflict('This punch already exists');
-          throw err;
+          return mapTimeWriteError(err);
         });
       await this.audit.record(tx, {
         action: 'attendance.manual_punch',
@@ -417,7 +687,7 @@ export class AttendanceService {
           note: input.note,
         },
       });
-      return toPunch(row);
+      return toPunch(row, true);
     });
   }
 
@@ -437,22 +707,79 @@ export class AttendanceService {
       });
       const byNumber = new Map(employees.map((e) => [e.employeeNumber, e]));
       const errors: PunchImportResult['errors'] = [];
-      const data: Prisma.AttendancePunchCreateManyInput[] = [];
+      const wanted: {
+        row: number;
+        employeeId: string;
+        at: Date;
+        punch: (typeof input.punches)[number];
+      }[] = [];
       input.punches.forEach((p, row) => {
         const e = byNumber.get(p.employeeNumber);
         if (!e) return errors.push({ row, message: `Unknown employee number ${p.employeeNumber}` });
         if (Date.parse(p.punchedAt) > Date.now() + 5 * 60_000)
           return errors.push({ row, message: 'Punch is in the future' });
-        data.push({
-          organizationId: principal.organizationId ?? '',
-          employeeId: e.id,
-          punchedAt: new Date(p.punchedAt),
-          direction: p.direction,
-          source: 'BIOMETRIC_IMPORT',
-          deviceLabel: p.deviceLabel ?? null,
-          recordedByUserId: principal.userId,
-        });
+        wanted.push({ row, employeeId: e.id, at: new Date(p.punchedAt), punch: p });
       });
+      // Already recorded punches are duplicates whatever happened to the day since.
+      const ids = [...new Set(wanted.map((w) => w.employeeId))].sort();
+      const key = (employeeId: string, at: Date, direction: string) =>
+        `${employeeId}|${String(at.getTime())}|${direction}`;
+      const known = new Set<string>();
+      const data: Prisma.AttendancePunchCreateManyInput[] = [];
+      if (wanted.length) {
+        // One lock order for every import, so two imports cannot deadlock.
+        await tx.$queryRaw`SELECT id FROM employees WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+        const times = wanted.map((w) => w.at.getTime());
+        const min = new Date(times.reduce((a, b) => Math.min(a, b)));
+        const max = new Date(times.reduce((a, b) => Math.max(a, b)));
+        const existing = await tx.attendancePunch.findMany({
+          where: { employeeId: { in: ids }, punchedAt: { gte: min, lte: max } },
+          select: { employeeId: true, punchedAt: true, direction: true },
+        });
+        for (const p of existing) known.add(key(p.employeeId, p.punchedAt, p.direction));
+        const from = addDays(isoDate(min), -2);
+        const to = addDays(isoDate(max), 2);
+        const shifts = await employeeShifts(tx, ids, from, to);
+        for (const id of ids) {
+          const s = await subjectOf(tx, id);
+          if (!s) continue;
+          const [leave, wfh] = await Promise.all([
+            approvedPeriods(tx, 'LEAVE', id, from, to),
+            approvedPeriods(tx, 'WFH', id, from, to),
+          ]);
+          for (const w of wanted.filter((x) => x.employeeId === id)) {
+            const k = key(id, w.at, w.punch.direction);
+            if (known.has(k)) continue;
+            const date = workDateOf(w.at, s.timeZone, (d) => shifts(id, d).shift);
+            const clash =
+              coverageOn(date, leave) === 'FULL'
+                ? 'leave'
+                : coverageOn(date, wfh) === 'FULL'
+                  ? 'work from home'
+                  : null;
+            if (clash) {
+              errors.push({
+                row: w.row,
+                message: `Approved ${clash} covers ${date}; cancel it first`,
+              });
+              continue;
+            }
+            known.add(k);
+            data.push({
+              organizationId: principal.organizationId ?? '',
+              employeeId: id,
+              punchedAt: w.at,
+              direction: w.punch.direction,
+              source: 'BIOMETRIC_IMPORT',
+              deviceLabel: w.punch.deviceLabel ?? null,
+              recordedByUserId: principal.userId,
+              workDate: toDate(date),
+              workMode: 'OFFICE',
+            });
+          }
+        }
+        errors.sort((a, b) => a.row - b.row);
+      }
       const { count } = data.length
         ? await tx.attendancePunch.createMany({ data, skipDuplicates: true })
         : { count: 0 };
@@ -461,7 +788,11 @@ export class AttendanceService {
         entityType: 'attendance_punch',
         metadata: { received: input.punches.length, imported: count, errors: errors.length },
       });
-      return { imported: count, duplicates: data.length - count, errors };
+      return {
+        imported: count,
+        duplicates: input.punches.length - errors.length - count,
+        errors,
+      };
     });
   }
 
@@ -534,6 +865,9 @@ export class AttendanceService {
         throw AppException.badRequest('The in time must be on the selected day', 'requestedIn');
       if (Date.parse(input.requestedOut) > Date.now())
         throw AppException.badRequest('The out time cannot be in the future', 'requestedOut');
+      await lockEmployee(tx, s.id);
+      if ((await this.coverage(tx, 'LEAVE', s.id, input.date)) === 'FULL')
+        throw dayConflict(`You are on approved leave on ${input.date}`, 'LEAVE_CONFLICT', 'date');
       const row = await tx.attendanceRegularization
         .create({
           data: {
@@ -588,6 +922,7 @@ export class AttendanceService {
   cancelRegularization(principal: AuthPrincipal, id: string): Promise<RegularizationItem> {
     return this.prisma.withTenant(async (tx) => {
       const me = await selfEmployeeId(tx, principal);
+      await lockEmployee(tx, me);
       const r = await tx.attendanceRegularization.findFirst({
         where: { id, employeeId: me },
         select: { status: true },
@@ -605,6 +940,7 @@ export class AttendanceService {
         entityType: 'attendance_regularization',
         entityId: id,
       });
+      await this.notifications.closeApprovals(tx, { type: 'ATTENDANCE_REGULARIZATION', id });
       return this.toReg(tx, row);
     });
   }
@@ -676,6 +1012,12 @@ export class AttendanceService {
     input: z.output<typeof decisionSchema>,
   ): Promise<RegularizationItem> {
     return this.prisma.withTenant(async (tx) => {
+      const owner = await tx.attendanceRegularization.findFirst({
+        where: { id },
+        select: { employeeId: true },
+      });
+      if (!owner) throw AppException.notFound('Regularization');
+      await lockEmployee(tx, owner.employeeId);
       const r = await tx.attendanceRegularization.findFirst({
         where: { id },
         select: { employeeId: true, status: true, date: true },
@@ -700,16 +1042,28 @@ export class AttendanceService {
       }
       if (r.status !== 'PENDING')
         throw AppException.conflict('This request has already been decided');
-      const row = await tx.attendanceRegularization.update({
-        where: { id },
-        data: {
-          status: input.decision,
-          decidedByUserId: principal.userId,
-          decidedAt: new Date(),
-          decisionNote: input.note ?? null,
-        },
-        select: regSelect,
-      });
+      const date = isoDate(r.date);
+      if (
+        input.decision === 'APPROVED' &&
+        (await this.coverage(tx, 'LEAVE', s.id, date)) === 'FULL'
+      )
+        throw dayConflict(
+          `Approved leave covers ${date}; reject this correction`,
+          'LEAVE_CONFLICT',
+        );
+      await this.notifications.closeApprovals(tx, { type: 'ATTENDANCE_REGULARIZATION', id });
+      const row = await tx.attendanceRegularization
+        .update({
+          where: { id },
+          data: {
+            status: input.decision,
+            decidedByUserId: principal.userId,
+            decidedAt: new Date(),
+            decisionNote: input.note ?? null,
+          },
+          select: regSelect,
+        })
+        .catch(mapTimeWriteError);
       await this.audit.record(tx, {
         action:
           input.decision === 'APPROVED'
@@ -770,6 +1124,7 @@ function blankDay(date: string): AttendanceDayItem {
     date,
     status: 'PENDING',
     leave: null,
+    wfh: null,
     holidayName: null,
     shift: null,
     scheduledStart: null,

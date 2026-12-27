@@ -46,6 +46,7 @@ export interface RosterEntryItem {
 
 export type PunchSourceValue = 'WEB' | 'MOBILE' | 'QR' | 'BIOMETRIC_IMPORT' | 'MANUAL';
 export type PunchDirectionValue = 'IN' | 'OUT';
+export type PunchWorkModeValue = 'OFFICE' | 'WFH' | 'UNVERIFIED';
 export type AttendanceStatusValue =
   'PRESENT' | 'HALF_DAY' | 'ABSENT' | 'ON_LEAVE' | 'WEEKLY_OFF' | 'HOLIDAY' | 'PENDING';
 
@@ -59,6 +60,14 @@ export interface PunchItem {
   note: string | null;
   /** Captured on the phone while offline and sent later (Phase 14a). */
   capturedOffline: boolean;
+  /** Verified at an office, under approved work from home, or not checked. */
+  workMode: PunchWorkModeValue;
+  /**
+   * Distance from the office and accuracy in metres. Like the coordinates, only for the employee
+   * and people who may manage attendance.
+   */
+  distanceMeters: number | null;
+  accuracyMeters: number | null;
 }
 
 export interface AttendanceDayItem {
@@ -66,6 +75,8 @@ export interface AttendanceDayItem {
   status: AttendanceStatusValue;
   /** Leave covering the day (approved), if any. */
   leave: { type: string; session: 'FULL' | 'FIRST_HALF' | 'SECOND_HALF' } | null;
+  /** Approved work from home covering the day, if any. */
+  wfh: LeaveSessionValue | null;
   /** Days of the leave on this day that are unpaid (0, 0.5 or 1); payroll loss of pay. */
   unpaidLeaveDays?: number;
   /** The calendar makes this a half working day. */
@@ -125,7 +136,14 @@ export interface TodayAttendance {
     geolocationRequired: boolean;
     /** Oldest offline mobile punch accepted, in hours; 0 = offline clock-in disabled. */
     offlineMaxHours: number;
+    /** The punch must be made at `office` (web and mobile; not on a work-from-home day). */
+    geofence: boolean;
+    office: { name: string; radiusMeters: number } | null;
+    /** Worst accuracy accepted, in metres. */
+    maxAccuracyMeters: number;
   };
+  /** Why the employee cannot clock in today (e.g. approved leave), if so. */
+  blockedReason: string | null;
 }
 
 /** Team/organization day overview. */
@@ -141,6 +159,7 @@ export interface AttendanceSummaryItem {
     firstIn: string | null;
     lastOut: string | null;
     lateMinutes: number;
+    wfh: LeaveSessionValue | null;
   }[];
 }
 
@@ -177,6 +196,23 @@ export interface TimeSettingsItem {
   geolocationRequired: boolean;
   qrRotationSeconds: number;
   offlinePunchMaxHours: number;
+  /** Web and mobile punches must be made inside the radius of the employee's branch location. */
+  geofenceEnabled: boolean;
+  /** Radius for locations without their own. */
+  geofenceRadiusMeters: number;
+  locationMaxAccuracyMeters: number;
+  locationMaxAgeSeconds: number;
+  wfhEnabled: boolean;
+  remindersEnabled: boolean;
+  reminderEmailEnabled: boolean;
+  /** Local hour from which daily reminders are sent. */
+  reminderHour: number;
+  approvalReminderHours: number;
+  approvalReminderMax: number;
+  /** Days before approved leave or work from home; 0 = no reminder. */
+  upcomingReminderDays: number;
+  attendanceRemindersEnabled: boolean;
+  missedPunchAfterMinutes: number;
 }
 
 export interface PunchImportResult {
@@ -261,16 +297,59 @@ export interface LeaveLedgerItem {
   createdAt: string;
 }
 
+/** An existing record that a new or edited request clashes with. */
+export interface TimeConflictItem {
+  kind: 'LEAVE' | 'WFH' | 'ATTENDANCE';
+  /** The clashing request; null for attendance. */
+  id: string | null;
+  startDate: string;
+  endDate: string;
+  status: RequestStatusValue | null;
+  message: string;
+}
+
 /** `POST /leave/requests/preview` */
 export interface LeavePreview {
   days: string;
   breakdown: { date: string; days: number; kind: string }[];
   balance: LeaveBalanceItem | null;
+  /** Everything that would stop the request, conflicts included. */
   problems: string[];
+  conflicts: TimeConflictItem[];
+}
+
+// ------------------------------------------------------------------------------ work from home
+
+export interface WfhRequestItem {
+  id: string;
+  employee: EmployeeRef;
+  startDate: string;
+  endDate: string;
+  startSession: LeaveSessionValue;
+  endSession: LeaveSessionValue;
+  /** Working days covered. */
+  days: string;
+  reason: string | null;
+  status: RequestStatusValue;
+  approver: EmployeeRef | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  canDecide: boolean;
+}
+
+/** `POST /me/wfh/requests/preview` */
+export interface WfhPreview {
+  days: string;
+  breakdown: { date: string; days: number; kind: string }[];
+  problems: string[];
+  conflicts: TimeConflictItem[];
 }
 
 /** Items awaiting the caller's decision. */
 export interface ApprovalInbox {
   leave: LeaveRequestItem[];
+  wfh: WfhRequestItem[];
   regularizations: RegularizationItem[];
 }

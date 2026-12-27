@@ -75,6 +75,8 @@ test('sends the location only when the organization requires it', async () => {
   expect(http.find('POST', '/me/attendance/punches')[0]?.body).toMatchObject({
     latitude: '12.971599',
     longitude: '77.594563',
+    accuracy: 14,
+    locatedAt: new Date(1766635200000).toISOString(),
   });
 });
 
@@ -137,4 +139,33 @@ test('shows server refusals', async () => {
   await render(<AttendanceScreen />, { wrapper: Providers });
   await fireEvent.press(await screen.findByRole('button', { name: 'Clock in' }));
   expect(await screen.findByText('You clocked in a moment ago.')).toBeOnTheScreen();
+});
+
+test('explains the office rule before clocking in', async () => {
+  routeFetch({
+    'GET /me/attendance/today': ok(
+      today({
+        allowed: {
+          ...today().allowed,
+          geolocationRequired: true,
+          geofence: true,
+          office: { name: 'Hyderabad HQ', radiusMeters: 150 },
+        },
+      }),
+    ),
+    'GET /me/attendance': ok(month),
+  });
+  await render(<AttendanceScreen />, { wrapper: Providers });
+  expect(await screen.findByText(/within 150 m of Hyderabad HQ/)).toBeOnTheScreen();
+});
+
+test('offers no clock-in on approved leave and says why', async () => {
+  routeFetch({
+    'GET /me/attendance/today': ok(today({ blockedReason: 'You are on approved leave today.' })),
+    'GET /me/attendance': ok(month),
+  });
+  await render(<AttendanceScreen />, { wrapper: Providers });
+  expect(await screen.findByText('You are on approved leave today.')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Clock in' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Scan kiosk QR code' })).toBeNull();
 });

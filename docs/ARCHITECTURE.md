@@ -417,7 +417,18 @@ See ADR-012.
   and the HR assistant; push registration with `expo-notifications`, released before sign-out;
   tapping a push opens its screen (ADR-024).
 
-## 27. ADR index
+## 27. Time conflicts, work from home and office location
+
+- **One claim per half day:** pending and approved leave and work-from-home requests are mirrored by
+  trigger into `time_claims`, whose exclusion constraint refuses overlap for any writer. Services
+  lock the employee first, so users get a 409 that names the clashing record.
+- **Punches** are refused on full-day approved leave, when repeated, and (if the organization turns
+  it on) outside the radius of the branch location. Coordinates go only to the employee and to
+  people who manage attendance.
+- **Reminders** run every 15 minutes through the notification inbox, once per recipient and
+  occasion, in the recipient's time zone (ADR-025).
+
+## 28. ADR index
 
 | ADR                                                                     | Title                                                             |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------- |
@@ -445,3 +456,4 @@ See ADR-012.
 | [022](architecture/ADR-022-analytics-reporting.md)                      | Analytics and reporting                                           |
 | [023](architecture/ADR-023-mobile-employee-app.md)                      | Mobile employee app: offline punches, read cache, app lock        |
 | [024](architecture/ADR-024-notifications-and-manager-app.md)            | Notification inbox, push and the manager app                      |
+| [025](architecture/ADR-025-time-conflicts-wfh-office-location.md)       | Conflict-safe leave and WFH, office location, reminders           |

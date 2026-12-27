@@ -132,6 +132,24 @@ export class NotificationsService {
     return members.length;
   }
 
+  /**
+   * The request no longer needs a decision: its open approval notifications are closed and any
+   * that were not pushed yet stay on the server.
+   */
+  async closeApprovals(tx: TenantTransaction, entity: { type: string; id: string }): Promise<void> {
+    const open = {
+      category: 'APPROVALS' as const,
+      entityType: entity.type,
+      entityId: entity.id,
+      readAt: null,
+    };
+    await tx.notification.updateMany({
+      where: { ...open, pushState: 'PENDING' },
+      data: { pushState: 'SKIPPED' },
+    });
+    await tx.notification.updateMany({ where: open, data: { readAt: new Date() } });
+  }
+
   /** One delayed job per tenant collects everything written meanwhile; the sweep is the backstop. */
   private async schedulePush(organizationId: string): Promise<void> {
     try {

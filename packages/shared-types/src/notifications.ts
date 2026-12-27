@@ -6,6 +6,7 @@ export const NOTIFICATION_CATEGORIES = [
   'DOCUMENTS',
   'HELPDESK',
   'TASKS',
+  'ATTENDANCE',
 ] as const;
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
@@ -15,6 +16,7 @@ export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> 
   DOCUMENTS: 'Letters to accept',
   HELPDESK: 'Helpdesk replies',
   TASKS: 'Surveys and reviews',
+  ATTENDANCE: 'Attendance and time-off reminders',
 };
 
 export interface NotificationItem {

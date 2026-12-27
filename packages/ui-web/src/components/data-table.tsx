@@ -108,10 +108,22 @@ function columnLabel(column: {
   return typeof column.columnDef.header === 'string' ? column.columnDef.header : column.id;
 }
 
+/** Label of a value in the narrow card layout; none for unnamed columns (selection, actions). */
+function cardLabel(column: {
+  id: string;
+  columnDef: { header?: unknown; meta?: unknown };
+}): string | undefined {
+  const { header } = column.columnDef;
+  const named = typeof header === 'string' && header !== '';
+  return named || (column.columnDef.meta as DataTableColumnMeta | undefined)?.label
+    ? columnLabel(column)
+    : undefined;
+}
+
 /**
  * Enterprise data table: client or server pagination/sorting, row selection with bulk actions,
  * column visibility and resizing, sticky header, keyboard row navigation and
- * loading / empty / error states. Density follows the global `[data-density]` setting.
+ * loading / empty / error states; rows become cards in narrow containers. Density follows the global `[data-density]` setting.
  */
 export function DataTable<TData extends RowData>(props: DataTableProps<TData>) {
   const {
@@ -222,6 +234,10 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>) {
   const firstRow = totalRows === 0 ? 0 : pagination.pageIndex * pagination.pageSize + 1;
   const lastRow = Math.min(totalRows, (pagination.pageIndex + 1) * pagination.pageSize);
 
+  const sortable = table.getAllLeafColumns().filter((c) => c.getCanSort());
+  /** Heads each card in the narrow layout. */
+  const titleColumnId = table.getVisibleLeafColumns().find((c) => c.id !== SELECT_COLUMN_ID)?.id;
+
   const bodyRef = React.useRef<HTMLTableSectionElement>(null);
   const onRowKeyDown = (event: React.KeyboardEvent<HTMLTableRowElement>, original: TData) => {
     const focusables = Array.from(
@@ -266,12 +282,19 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>) {
   return (
     <div
       data-slot="data-table"
-      className={cn('flex min-w-0 flex-col rounded-lg border border-border bg-card', className)}
+      className={cn(
+        '@container flex w-full min-w-0 flex-col rounded-lg border border-border bg-card',
+        className,
+      )}
     >
       {showToolbar ? (
         <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-border px-2 py-1.5">
           {selectedOriginals.length > 0 && bulkActions ? (
-            <div className="flex items-center gap-2" role="region" aria-label="Bulk actions">
+            <div
+              className="flex flex-wrap items-center gap-2"
+              role="region"
+              aria-label="Bulk actions"
+            >
               <span className="text-sm font-medium tabular" aria-live="polite">
                 {selectedOriginals.length} selected
               </span>
@@ -287,7 +310,7 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>) {
               </Button>
             </div>
           ) : (
-            <div className="flex min-w-0 flex-1 items-center gap-2">{toolbar}</div>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{toolbar}</div>
           )}
           <div className="ml-auto flex items-center gap-2">
             {isFetching && !isLoading ? (
@@ -330,17 +353,43 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>) {
         </div>
       ) : null}
 
-      <div className="relative max-h-[70vh] min-h-0 overflow-auto">
+      {sortable.length && rows.length > 1 ? (
+        <label className="hidden items-center gap-2 border-b border-border px-3 py-2 text-sm text-muted-foreground @max-xl:flex">
+          Sort by
+          <select
+            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm text-foreground"
+            value={sorting[0] ? `${sorting[0].id}:${sorting[0].desc ? 'desc' : 'asc'}` : ''}
+            onChange={(e) => {
+              const [id, dir] = e.target.value.split(':');
+              table.setSorting(id ? [{ id, desc: dir === 'desc' }] : []);
+            }}
+          >
+            <option value="">Default order</option>
+            {sortable.flatMap((c) => [
+              <option key={`${c.id}:asc`} value={`${c.id}:asc`}>
+                {columnLabel(c)}, ascending
+              </option>,
+              <option key={`${c.id}:desc`} value={`${c.id}:desc`}>
+                {columnLabel(c)}, descending
+              </option>,
+            ])}
+          </select>
+        </label>
+      ) : null}
+
+      {/* Below 36rem of width every row becomes a card: header hidden, label and value per line. */}
+      <div className="relative max-h-[70vh] min-h-0 overflow-auto @max-xl:max-h-none">
         <table
+          role="table"
           aria-label={props['aria-label']}
           aria-busy={isLoading || isFetching}
           aria-rowcount={totalRows}
-          className="w-full border-separate border-spacing-0 text-base"
-          style={{ minWidth: table.getTotalSize() }}
+          className="w-full border-separate border-spacing-0 text-base @max-xl:block @max-xl:min-w-0!"
+          style={{ minWidth: isLoading || rows.length ? table.getTotalSize() : undefined }}
         >
-          <thead className="sticky top-0 z-10 bg-subtle">
+          <thead role="rowgroup" className="sticky top-0 z-10 bg-subtle @max-xl:hidden">
             {table.getHeaderGroups().map((group) => (
-              <tr key={group.id}>
+              <tr key={group.id} role="row">
                 {group.headers.map((header) => {
                   const meta: DataTableColumnMeta | undefined = header.column.columnDef.meta;
                   const sorted = header.column.getIsSorted();
@@ -349,6 +398,7 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>) {
                     <th
                       key={header.id}
                       scope="col"
+                      role="columnheader"
                       colSpan={header.colSpan}
                       aria-sort={
                         sorted === 'asc'
@@ -411,12 +461,19 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>) {
               </tr>
             ))}
           </thead>
-          <tbody ref={bodyRef}>
+          <tbody ref={bodyRef} role="rowgroup" className="@max-xl:block">
             {isLoading ? (
               Array.from({ length: Math.min(pagination.pageSize, 8) }, (_, i) => (
-                <tr key={`skeleton-${String(i)}`} aria-hidden="true">
+                <tr
+                  key={`skeleton-${String(i)}`}
+                  aria-hidden="true"
+                  className="@max-xl:block @max-xl:border-b @max-xl:border-border @max-xl:py-2"
+                >
                   {Array.from({ length: visibleColumnCount }, (__, j) => (
-                    <td key={j} className="h-row border-b border-border px-2">
+                    <td
+                      key={j}
+                      className="h-row border-b border-border px-2 @max-xl:block @max-xl:h-auto @max-xl:border-0 @max-xl:px-3 @max-xl:py-1"
+                    >
                       <Skeleton className="h-3.5 w-3/4" />
                     </td>
                   ))}
@@ -438,6 +495,7 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>) {
               rows.map((row) => (
                 <tr
                   key={row.id}
+                  role="row"
                   data-row=""
                   data-row-id={row.id}
                   data-state={row.getIsSelected() ? 'selected' : undefined}
@@ -457,22 +515,36 @@ export function DataTable<TData extends RowData>(props: DataTableProps<TData>) {
                     'outline-none transition-colors hover:bg-muted/60 focus-visible:bg-accent focus-visible:shadow-[inset_2px_0_0_var(--ring)]',
                     'data-[state=selected]:bg-primary/6',
                     onRowActivate && 'cursor-pointer',
+                    '@max-xl:block @max-xl:border-b @max-xl:border-border @max-xl:py-2 @max-xl:last:border-b-0',
                   )}
                 >
                   {row.getVisibleCells().map((cell) => {
                     const meta: DataTableColumnMeta | undefined = cell.column.columnDef.meta;
+                    const isTitle = cell.column.id === titleColumnId;
                     return (
                       <td
                         key={cell.id}
+                        role="cell"
+                        data-label={isTitle ? undefined : cardLabel(cell.column)}
                         style={{ width: cell.column.getSize() }}
                         className={cn(
                           'h-row max-w-0 truncate border-b border-border px-2 align-middle',
                           meta?.align === 'right' && 'text-right',
                           meta?.align === 'center' && 'text-center',
                           meta?.numeric && 'tabular',
+                          '@max-xl:flex @max-xl:h-auto @max-xl:w-full! @max-xl:max-w-none @max-xl:items-baseline @max-xl:justify-between @max-xl:gap-3 @max-xl:border-0 @max-xl:px-3 @max-xl:py-1 @max-xl:text-left @max-xl:whitespace-normal',
+                          '@max-xl:data-label:before:shrink-0 @max-xl:data-label:before:text-sm @max-xl:data-label:before:text-muted-foreground @max-xl:data-label:before:content-[attr(data-label)]',
+                          isTitle && '@max-xl:font-medium',
                         )}
                       >
-                        <table.FlexRender cell={cell} />
+                        <div
+                          className={cn(
+                            'truncate @max-xl:min-w-0 @max-xl:break-words @max-xl:whitespace-normal @max-xl:[&_.truncate]:whitespace-normal',
+                            !isTitle && '@max-xl:text-right',
+                          )}
+                        >
+                          <table.FlexRender cell={cell} />
+                        </div>
                       </td>
                     );
                   })}

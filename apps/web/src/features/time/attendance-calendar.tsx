@@ -1,12 +1,22 @@
-import type { AttendanceDayItem, AttendanceRangeItem } from '@hrm/shared-types';
+import type { AttendanceDayItem, AttendanceRangeItem, LeaveSessionValue } from '@hrm/shared-types';
 import { Badge, Card, CardContent, CardHeader, CardTitle, cn } from '@hrm/ui-web';
-import { clock, hm, STATUS_STYLE } from './time-api';
+import { House } from 'lucide-react';
+import { clock, hm, SESSION_LABEL, STATUS_STYLE } from './time-api';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function weekdayIndex(date: string): number {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
   return (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7;
+}
+
+/** Marks approved work from home; names the half when it is not the whole day. */
+export function WfhBadge({ session }: { session: LeaveSessionValue }) {
+  return (
+    <Badge variant="info">
+      Work from home{session === 'FULL' ? '' : ` (${SESSION_LABEL[session].toLowerCase()})`}
+    </Badge>
+  );
 }
 
 /** Month grid of evaluated attendance days with totals; clicking a day selects it. */
@@ -61,7 +71,15 @@ export function AttendanceCalendar({
             const d = byDate.get(date);
             const style = d ? STATUS_STYLE[d.status] : null;
             const label = d
-              ? `${date}: ${d.holidayName ?? (d.leave ? d.leave.type : (style?.label ?? ''))}`
+              ? `${date}: ${[
+                  d.wfh ? 'Work from home' : null,
+                  d.lateMinutes ? 'Late' : null,
+                  d.missingPunch ? 'Missing punch' : null,
+                  d.pendingRegularization ? 'Correction pending' : null,
+                  d.holidayName ?? (d.leave ? d.leave.type : (style?.label ?? '')),
+                ]
+                  .filter(Boolean)
+                  .join(', ')}`
               : `${date}: not employed`;
             return (
               <button
@@ -69,13 +87,14 @@ export function AttendanceCalendar({
                 key={date}
                 role="gridcell"
                 aria-label={label}
+                title={label}
                 aria-selected={selected === date}
                 disabled={!d}
                 onClick={() => {
                   if (d) onSelect?.(d);
                 }}
                 className={cn(
-                  'flex min-h-16 flex-col items-start rounded-md border border-border p-1.5 text-left text-sm',
+                  'flex min-h-14 min-w-0 flex-col items-start overflow-hidden rounded-md border border-border p-1 text-left text-sm sm:min-h-16 sm:p-1.5',
                   style?.cls,
                   selected === date && 'ring-2 ring-ring',
                   !d && 'opacity-40',
@@ -83,12 +102,16 @@ export function AttendanceCalendar({
               >
                 <span className="font-medium tabular-nums">{i + 1}</span>
                 {d ? (
-                  <span className="truncate text-xs">
+                  <span className="hidden w-full truncate text-xs sm:block">
                     {d.leave ? d.leave.type : (d.holidayName ?? style?.label)}
                     {d.workedMinutes ? ` · ${hm(d.workedMinutes)}` : ''}
                   </span>
                 ) : null}
-                <span className="mt-auto flex gap-1">
+                <span className="mt-auto flex flex-wrap items-center gap-1">
+                  {d && style ? (
+                    <span className={cn('size-2 rounded-full sm:hidden', style.dot)} />
+                  ) : null}
+                  {d?.wfh ? <House className="size-3 text-info" aria-hidden="true" /> : null}
                   {d?.lateMinutes ? (
                     <span className="size-1.5 rounded-full bg-warning" title="Late" />
                   ) : null}
@@ -113,6 +136,10 @@ export function AttendanceCalendar({
               {s.label}
             </span>
           ))}
+          <span className="flex items-center gap-1.5">
+            <House className="size-3 text-info" aria-hidden="true" />
+            Work from home
+          </span>
         </div>
       </CardContent>
     </Card>
@@ -128,6 +155,7 @@ export function DayDetails({ day, timeZone }: { day: AttendanceDayItem; timeZone
         <dt className="text-muted-foreground">Status</dt>
         <dd className="flex flex-wrap items-center gap-1">
           {s.label}
+          {day.wfh ? <WfhBadge session={day.wfh} /> : null}
           {day.regularized ? <Badge variant="info">Regularized</Badge> : null}
           {day.missingPunch ? <Badge variant="destructive">Missing punch</Badge> : null}
           {day.pendingRegularization ? <Badge variant="warning">Request pending</Badge> : null}

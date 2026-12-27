@@ -1,3 +1,4 @@
+import { useTruncationTitles } from '@hrm/ui-web';
 import { X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import { useState } from 'react';
@@ -8,6 +9,7 @@ import { Brand, Sidebar, SidebarNav } from './sidebar';
 /** Global layout: collapsible sidebar (off-canvas drawer below md), sticky header, scrolling content. */
 export function AppShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useTruncationTitles();
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background">
@@ -22,7 +24,7 @@ export function AppShell() {
       <Dialog.Root open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 md:hidden" />
-          <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar shadow-xl md:hidden">
+          <Dialog.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xl [--ring:var(--sidebar-accent-foreground)] md:hidden">
             <Dialog.Title className="sr-only">Navigation</Dialog.Title>
             <Dialog.Description className="sr-only">Main application navigation</Dialog.Description>
             <div className="flex items-center justify-between pr-2">

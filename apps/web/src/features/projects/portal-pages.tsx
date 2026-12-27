@@ -61,7 +61,7 @@ export function PortalHomePage() {
         title={`${s.client.name} — client portal`}
         description="Progress on your projects, your requests and your invoices."
       />
-      <div className="grid gap-4 xl:grid-cols-[1fr_26rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_26rem]">
         <Card>
           <CardHeader>
             <CardTitle>Projects</CardTitle>
@@ -77,7 +77,7 @@ export function PortalHomePage() {
                   <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                     <Link
                       to={`/portal/projects/${p.id}`}
-                      className="min-w-0 flex-1 font-medium text-primary hover:underline"
+                      className="min-w-0 flex-1 basis-48 break-words font-medium text-primary hover:underline"
                     >
                       {p.name}
                     </Link>
@@ -102,10 +102,10 @@ export function PortalHomePage() {
           <CardContent className="p-0">
             <ul className="divide-y divide-border text-sm" aria-label="Portal invoices">
               {s.invoices.map((i) => (
-                <li key={i.id} className="flex items-center gap-2 px-4 py-2">
+                <li key={i.id} className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-2">
                   <Link
                     to={`/portal/invoices/${i.id}`}
-                    className="min-w-0 flex-1 text-primary hover:underline"
+                    className="min-w-0 flex-1 basis-48 break-words text-primary hover:underline"
                   >
                     {i.number}
                   </Link>
@@ -164,7 +164,7 @@ export function PortalProjectPage() {
                   <Link to={`/portal/items/${w.id}`} className="text-primary hover:underline">
                     {w.key}
                   </Link>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 basis-48 break-words">
                     {w.title}{' '}
                     <span className="text-muted-foreground">
                       · {label(w.type)}

@@ -1,11 +1,10 @@
 import type { EmployeeDetails } from '@hrm/shared-types';
 import { ApiClientError } from '@hrm/api-client';
 import { useQuery } from '@tanstack/react-query';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 import { Button, Card, Text } from '@/components/primitives';
+import { QueryState, Screen } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
-import { useTheme } from '@/theme/theme';
 
 function Row({ label, value }: { label: string; value: string | null | undefined }) {
   return (
@@ -20,8 +19,6 @@ function Row({ label, value }: { label: string; value: string | null | undefined
 
 /** Read-only self-service profile; changes are requested through the web app. */
 export function MyProfileScreen() {
-  const t = useTheme();
-  const insets = useSafeAreaInsets();
   const { data, error, isPending, isRefetching, refetch } = useQuery({
     queryKey: ['me', 'employee'],
     queryFn: () => api.get<EmployeeDetails>('/me/employee'),
@@ -29,20 +26,9 @@ export function MyProfileScreen() {
   const notLinked = error instanceof ApiClientError && error.status === 404;
 
   return (
-    <ScrollView
-      style={{ backgroundColor: t.colors.background }}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
-      refreshControl={
-        <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => void refetch()}
-          tintColor={t.colors.primary}
-        />
-      }
-    >
-      <Text variant="title">My profile</Text>
+    <Screen title="My profile" refreshing={isRefetching} onRefresh={() => void refetch()}>
       {isPending ? (
-        <Text muted>Loading…</Text>
+        <QueryState pending error={null} errorTitle="" />
       ) : notLinked ? (
         <Card>
           <Text variant="heading">No employee record</Text>
@@ -74,11 +60,10 @@ export function MyProfileScreen() {
           </Card>
         </>
       )}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 12 },
   row: { gap: 2 },
 });

@@ -16,6 +16,7 @@ import {
   FormField,
   Select,
   Skeleton,
+  Table,
   Tabs,
   TabsContent,
   TabsList,
@@ -71,8 +72,8 @@ function Tasks({ scope }: { scope: 'mine' | 'all' }) {
       ) : null}
       <Card>
         <CardContent className="p-0">
-          <table
-            className="w-full text-sm"
+          <Table
+            className="text-sm"
             aria-label={scope === 'mine' ? 'My compliance tasks' : 'Compliance tasks'}
           >
             <thead className="text-left text-muted-foreground">
@@ -135,7 +136,7 @@ function Tasks({ scope }: { scope: 'mine' | 'all' }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </CardContent>
       </Card>
       <Dialog
@@ -230,7 +231,7 @@ function Obligations() {
             <ul className="divide-y divide-border text-sm" aria-label="Obligations">
               {obligations.data.map((o) => (
                 <li key={o.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 basis-48 break-words">
                     <strong>{o.title}</strong>{' '}
                     <span className="text-muted-foreground">
                       · {label(o.category)} · {label(o.recurrence)} · owner {o.owner.displayName}
@@ -327,7 +328,7 @@ function Dashboard() {
   const d = dash.data;
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-3" aria-label="Compliance summary">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="Compliance summary">
         <Card>
           <CardContent className="py-4">
             <p className="text-sm text-muted-foreground">Overdue tasks</p>
@@ -366,8 +367,11 @@ function Dashboard() {
         <CardContent className="p-0">
           <ul className="divide-y divide-border text-sm" aria-label="Expiring items">
             {(expiring.data ?? []).map((x, i) => (
-              <li key={i} className="flex items-center gap-3 px-4 py-2">
-                <Link to={x.link} className="min-w-0 flex-1 text-primary hover:underline">
+              <li key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2">
+                <Link
+                  to={x.link}
+                  className="min-w-0 flex-1 basis-48 break-words text-primary hover:underline"
+                >
                   {x.title}
                 </Link>
                 <span className="text-muted-foreground">

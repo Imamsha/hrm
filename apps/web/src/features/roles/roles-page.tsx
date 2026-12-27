@@ -165,7 +165,7 @@ function RoleEditor({
           <DialogBody className="flex flex-col gap-4">
             {formError ? <Alert tone="destructive">{formError}</Alert> : null}
             <fieldset disabled={locked} className="contents">
-              <FormGrid columns={2}>
+              <FormGrid>
                 <FormField label="Name" error={errors.name?.message} required>
                   <Input autoFocus {...form.register('name')} />
                 </FormField>
@@ -177,10 +177,10 @@ function RoleEditor({
                 >
                   <Input {...form.register('key')} disabled={locked || Boolean(role)} />
                 </FormField>
+                <FormField label="Description" error={errors.description?.message}>
+                  <Input {...form.register('description')} />
+                </FormField>
               </FormGrid>
-              <FormField label="Description" error={errors.description?.message}>
-                <Input {...form.register('description')} />
-              </FormField>
             </fieldset>
             <Controller
               control={form.control}

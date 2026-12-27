@@ -1,5 +1,5 @@
 import { ApiClientError } from '@hrm/api-client';
-import type { AttendanceRangeItem, TodayAttendance } from '@hrm/shared-types';
+import type { AttendanceRangeItem, PunchItem, TodayAttendance } from '@hrm/shared-types';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
@@ -16,6 +16,7 @@ import {
   enqueuePunch,
   newPunchId,
   nextDirection,
+  type QueuedPunch,
   TODAY_KEY,
   usePunchQueue,
 } from './punch-queue';
@@ -32,6 +33,25 @@ const STATUS_LABEL: Record<string, string> = {
   PENDING: 'Pending',
 };
 
+const SOURCE_LABEL: Record<PunchItem['source'], string> = {
+  WEB: 'Web',
+  MOBILE: 'Mobile',
+  QR: 'Kiosk QR',
+  BIOMETRIC_IMPORT: 'Biometric',
+  MANUAL: 'Added by HR',
+};
+
+/** What the location rules mean for the person today. */
+function locationRule(t: TodayAttendance): string | null {
+  if (t.day.wfh === 'FULL')
+    return 'You are working from home today. Your location is not checked or stored.';
+  if (t.allowed.geofence)
+    return t.allowed.office
+      ? `Clock in within ${String(t.allowed.office.radiusMeters)} m of ${t.allowed.office.name}. Your location is checked and recorded with each punch.`
+      : 'You must be at your office to clock in, but no branch is assigned to you. Ask HR to assign one.';
+  return t.allowed.geolocationRequired ? 'Your location is recorded with each punch.' : null;
+}
+
 const monthRange = (d = new Date()) => {
   const p = (n: number) => String(n).padStart(2, '0');
   const y = d.getFullYear();
@@ -39,17 +59,27 @@ const monthRange = (d = new Date()) => {
   return { from: `${String(y)}-${p(m)}-01`, to: `${String(y)}-${p(m)}-${p(d.getDate())}` };
 };
 
+type Fix = Pick<QueuedPunch, 'latitude' | 'longitude' | 'accuracy' | 'locatedAt'>;
+
 /** Location at the moment of the punch, only when the organization requires it (ADR-023). */
-async function currentLocation(): Promise<{ latitude: string; longitude: string }> {
+async function currentLocation(precise: boolean): Promise<Fix> {
   const permission = await Location.requestForegroundPermissionsAsync();
   if (!permission.granted)
     throw new Error(
       'Allow location access for this app to clock in. Your organization requires it.',
     );
-  const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  const pos = await Location.getCurrentPositionAsync({
+    accuracy: precise ? Location.Accuracy.High : Location.Accuracy.Balanced,
+  }).catch(() => {
+    throw new Error(
+      'Your phone could not find its location. Turn on location services and try again.',
+    );
+  });
   return {
     latitude: pos.coords.latitude.toFixed(6),
     longitude: pos.coords.longitude.toFixed(6),
+    ...(pos.coords.accuracy === null ? {} : { accuracy: Math.round(pos.coords.accuracy) }),
+    locatedAt: new Date(pos.timestamp).toISOString(),
   };
 }
 
@@ -79,10 +109,7 @@ export function AttendanceScreen() {
   const label = direction === 'IN' ? 'Clock in' : 'Clock out';
   const offlineAllowed = (d?.allowed.offlineMaxHours ?? 0) > 0;
 
-  const queueOffline = async (
-    clientPunchId: string,
-    loc: { latitude: string; longitude: string } | null,
-  ) => {
+  const queueOffline = async (clientPunchId: string, loc: Fix | null) => {
     if (!userId) return;
     if (!offlineAllowed) throw new Error('You are offline, and offline clock-in is turned off.');
     await enqueuePunch(userId, {
@@ -102,7 +129,7 @@ export function AttendanceScreen() {
     setBusy(true);
     setMessage(null);
     try {
-      const loc = d.allowed.geolocationRequired ? await currentLocation() : null;
+      const loc = d.allowed.geolocationRequired ? await currentLocation(d.allowed.geofence) : null;
       // One id per tap: if the request reached the server before the connection dropped, the
       // queued retry is recognised as the same punch instead of recorded twice.
       const clientPunchId = newPunchId();
@@ -126,6 +153,8 @@ export function AttendanceScreen() {
       }
     } catch (err) {
       setMessage({ tone: 'destructive', text: errorMessage(err) });
+      // Refused as a duplicate: show what the server already has.
+      if (err instanceof ApiClientError && err.status === 409) void today.refetch();
     } finally {
       setBusy(false);
     }
@@ -133,11 +162,15 @@ export function AttendanceScreen() {
 
   const blockedReason = !d
     ? null
-    : !d.allowed.mobile
-      ? d.allowed.qr
-        ? 'Clocking in from the app is turned off. Scan the kiosk QR code instead.'
-        : 'Clocking in from the app is turned off by your organization.'
-      : null;
+    : d.blockedReason
+      ? d.blockedReason
+      : !d.allowed.mobile
+        ? d.allowed.qr
+          ? 'Clocking in from the app is not available to you. Scan the kiosk QR code instead.'
+          : 'Clocking in from the app is not available to you.'
+        : null;
+
+  const rule = d ? locationRule(d) : null;
 
   return (
     <Screen
@@ -176,9 +209,19 @@ export function AttendanceScreen() {
               In {time(d.day.firstIn, d.timeZone)} · Out {time(d.day.lastOut, d.timeZone)} ·{' '}
               {hm(d.day.workedMinutes)}
             </Text>
-            {d.allowed.geolocationRequired ? (
+            {d.day.wfh ? (
+              <StatusPill
+                tone="neutral"
+                label={
+                  d.day.wfh === 'FULL'
+                    ? 'Work from home'
+                    : `Work from home (${d.day.wfh === 'FIRST_HALF' ? 'first half' : 'second half'})`
+                }
+              />
+            ) : null}
+            {rule && !blockedReason ? (
               <Text variant="caption" muted>
-                Your location is recorded with each punch.
+                {rule}
               </Text>
             ) : null}
           </Card>
@@ -187,7 +230,7 @@ export function AttendanceScreen() {
           ) : (
             <Button label={label} loading={busy} onPress={() => void punch()} />
           )}
-          {d.allowed.qr ? (
+          {d.allowed.qr && !d.blockedReason ? (
             <Button
               label="Scan kiosk QR code"
               variant="outline"
@@ -237,7 +280,12 @@ export function AttendanceScreen() {
               key={p.id}
               title={`${p.direction === 'IN' ? 'In' : 'Out'} ${time(p.punchedAt, d.timeZone)}`}
               subtitle={[
-                p.source === 'QR' ? 'Kiosk QR' : p.source.toLowerCase(),
+                SOURCE_LABEL[p.source],
+                p.workMode === 'OFFICE'
+                  ? 'at the office'
+                  : p.workMode === 'WFH'
+                    ? 'from home'
+                    : null,
                 p.capturedOffline ? 'sent later (offline)' : null,
               ]
                 .filter(Boolean)
@@ -257,7 +305,12 @@ export function AttendanceScreen() {
           {[...month.data.days].reverse().map((day) => (
             <View
               key={day.date}
-              style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                gap: 12,
+                paddingVertical: 4,
+              }}
             >
               <Text>{day.date}</Text>
               <StatusPill
@@ -268,7 +321,12 @@ export function AttendanceScreen() {
                       ? 'destructive'
                       : 'neutral'
                 }
-                label={day.holidayName ?? STATUS_LABEL[day.status] ?? day.status}
+                label={[
+                  day.holidayName ?? STATUS_LABEL[day.status] ?? day.status,
+                  day.wfh ? 'from home' : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               />
             </View>
           ))}

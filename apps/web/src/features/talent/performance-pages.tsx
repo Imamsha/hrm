@@ -183,7 +183,7 @@ function GoalCard({ g, onCheckIn }: { g: GoalItem; onCheckIn: (g: GoalItem) => v
   return (
     <li className="px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 basis-48 break-words">
           <span className="font-medium">{g.title}</span>
           <span className="block text-muted-foreground">
             {label(g.kind)}
@@ -524,7 +524,7 @@ export function MyReviewsPage() {
         title="Reviews"
         description="Reviews you have been asked to write, and your own results once released."
       />
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>To do ({pending.length})</CardTitle>
@@ -537,10 +537,13 @@ export function MyReviewsPage() {
             ) : (
               <ul className="divide-y divide-border text-sm" aria-label="Review tasks">
                 {tasks.data.map((t) => (
-                  <li key={t.responseId} className="flex items-center gap-3 px-4 py-2">
+                  <li
+                    key={t.responseId}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2"
+                  >
                     <Link
                       to={`/performance/reviews/${t.participantId}`}
-                      className="min-w-0 flex-1 text-primary hover:underline"
+                      className="min-w-0 flex-1 basis-48 break-words text-primary hover:underline"
                     >
                       {ROLE_LABEL[t.role]}
                       {t.role === 'SELF' ? '' : ` · ${t.employee.displayName}`}
@@ -563,10 +566,13 @@ export function MyReviewsPage() {
             ) : (
               <ul className="divide-y divide-border text-sm" aria-label="My review results">
                 {mine.data.map((r) => (
-                  <li key={r.id} className="flex items-center gap-3 px-4 py-2">
+                  <li
+                    key={r.id}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2"
+                  >
                     <Link
                       to={`/performance/reviews/${r.id}`}
-                      className="min-w-0 flex-1 text-primary hover:underline"
+                      className="min-w-0 flex-1 basis-48 break-words text-primary hover:underline"
                     >
                       {r.cycle.name}
                     </Link>
@@ -636,19 +642,21 @@ function ResponseForm({
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        {review.template.competencies.map((c) => (
-          <FormField key={c.competencyId} label={c.name} required>
-            <Select
-              aria-label={`Rating for ${c.name}`}
-              value={ratings[c.competencyId] ?? ''}
-              placeholder="Rate…"
-              options={scale.map((s) => ({ value: s.value, label: `${s.value} · ${s.label}` }))}
-              onChange={(e) => {
-                setRatings({ ...ratings, [c.competencyId]: e.target.value });
-              }}
-            />
-          </FormField>
-        ))}
+        <FormGrid>
+          {review.template.competencies.map((c) => (
+            <FormField key={c.competencyId} label={c.name} required>
+              <Select
+                aria-label={`Rating for ${c.name}`}
+                value={ratings[c.competencyId] ?? ''}
+                placeholder="Rate…"
+                options={scale.map((s) => ({ value: s.value, label: `${s.value} · ${s.label}` }))}
+                onChange={(e) => {
+                  setRatings({ ...ratings, [c.competencyId]: e.target.value });
+                }}
+              />
+            </FormField>
+          ))}
+        </FormGrid>
         {role === 'MANAGER' && review.goals.length ? (
           <fieldset className="flex flex-col gap-2">
             <legend className="text-sm font-medium">
@@ -656,7 +664,7 @@ function ResponseForm({
             </legend>
             {review.goals.map((g) => (
               <div key={g.id} className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-48 break-words">
                   {g.title} · tracked {g.progress}%
                 </span>
                 <Input
@@ -693,7 +701,7 @@ function ResponseForm({
           <WritingHelp text={overall} onUse={setOverall} />
         ) : null}
         {role === 'MANAGER' ? (
-          <FormGrid columns={2}>
+          <FormGrid>
             <FormField
               label="Promotion"
               description="Recorded for HR; it never changes a job or salary by itself."
@@ -818,7 +826,7 @@ export function ReviewPage() {
           Acknowledged on {new Date(r.acknowledgedAt).toLocaleDateString()}.
         </Alert>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-[1fr_24rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_24rem]">
         <div className="flex flex-col gap-4">
           {myOpen ? (
             <ResponseForm review={r} responseId={myOpen.responseId} role={myOpen.role} />
@@ -1012,7 +1020,7 @@ function CycleDetail({
   const participants = useParticipants(cycleId);
   const distribution = useDistribution(cycleId, manage && status !== 'DRAFT');
   return (
-    <div className="grid gap-4 xl:grid-cols-[1fr_20rem]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_20rem]">
       <Card>
         <CardContent className="p-0">
           <table className="w-full text-sm" aria-label="Participants">
@@ -1318,7 +1326,7 @@ function TemplateForm({ onDone }: { onDone: () => void }) {
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Name" required>
             <Input
               value={v.name}
@@ -1394,7 +1402,7 @@ function TemplateForm({ onDone }: { onDone: () => void }) {
                     );
                   }}
                 />
-                <span className="min-w-0 flex-1">{c.name}</span>
+                <span className="min-w-0 flex-1 basis-48 break-words">{c.name}</span>
                 {c.id in chosen ? (
                   <Input
                     aria-label={`Weight of ${c.name}`}
@@ -1501,7 +1509,7 @@ export function PerformanceSetupPage() {
         title="Performance setup"
         description="Your rating scales, competencies and review templates — nothing is pre-filled."
       />
-      <div className="grid gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card>
           <CardHeader>
             <CardTitle>Rating scales</CardTitle>

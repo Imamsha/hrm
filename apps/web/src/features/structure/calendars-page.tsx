@@ -155,7 +155,7 @@ function WorkWeekForm({ week, onDone }: { week: WorkWeekItem | null; onDone: () 
     <>
       <DialogBody className="flex flex-col gap-4">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Name" required>
             <Input
               autoFocus
@@ -174,7 +174,7 @@ function WorkWeekForm({ week, onDone }: { week: WorkWeekItem | null; onDone: () 
             />
             Organization default
           </label>
-          <FormField label="Description" className="sm:col-span-2">
+          <FormField label="Description" className="col-span-full">
             <Textarea
               value={draft.description}
               onChange={(e) => {
@@ -542,7 +542,10 @@ function AddHolidaysForm({ calendarId, onDone }: { calendarId: string; onDone: (
           rejected.
         </p>
         {rows.map((row, i) => (
-          <div key={i} className="grid grid-cols-[9.5rem_1fr_11rem_auto] items-center gap-2">
+          <div
+            key={i}
+            className="grid grid-cols-1 items-center gap-2 border-b border-border pb-3 md:grid-cols-2 lg:border-0 lg:pb-0 lg:grid-cols-[9.5rem_1fr_11rem_auto]"
+          >
             <Input
               type="date"
               aria-label={`Holiday ${String(i + 1)} date`}
@@ -682,12 +685,12 @@ function HolidayList({
         ) : (
           <ul className="divide-y divide-border" aria-label={`Holidays in ${String(year)}`}>
             {holidays.data.map((h) => (
-              <li key={h.id} className="flex items-center gap-3 px-4 py-2">
+              <li key={h.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2">
                 <span className="w-28 font-mono text-sm tabular-nums">{h.date}</span>
                 <span className="w-10 text-sm text-muted-foreground">
                   {SHORT_WEEKDAYS[(new Date(`${h.date}T00:00:00Z`).getUTCDay() + 6) % 7]}
                 </span>
-                <span className="min-w-0 flex-1 truncate">{h.name}</span>
+                <span className="min-w-0 flex-1 basis-48 break-words">{h.name}</span>
                 {h.kind === 'OPTIONAL' ? (
                   <Badge variant="outline">Optional</Badge>
                 ) : (
@@ -794,7 +797,7 @@ function HolidayCalendarsSection() {
                 >
                   <button
                     type="button"
-                    className="min-w-0 flex-1 text-left"
+                    className="min-w-0 flex-1 basis-48 break-words text-left"
                     aria-pressed={selected?.id === c.id}
                     onClick={() => {
                       setSelectedId(c.id);
@@ -979,7 +982,7 @@ function PreviewSection() {
                     role="gridcell"
                     aria-label={`${d.date}: ${d.holidayName ?? style.label}`}
                     className={cn(
-                      'min-h-16 rounded-md border border-border p-1.5 text-sm',
+                      'min-h-16 min-w-0 rounded-md border border-border p-1.5 text-sm',
                       style.cls,
                     )}
                   >

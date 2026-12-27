@@ -22,7 +22,7 @@ ${bodyHtml}
 }
 
 function button(href: string, label: string): string {
-  return `<p style="margin:24px 0"><a href="${escapeHtml(href)}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">${escapeHtml(label)}</a></p>
+  return `<p style="margin:24px 0"><a href="${escapeHtml(href)}" style="display:inline-block;background:#1b5e4b;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:600">${escapeHtml(label)}</a></p>
 <p style="margin:0;font-size:12px;color:#596070">Or paste this link into your browser:<br><span style="word-break:break-all">${escapeHtml(href)}</span></p>`;
 }
 
@@ -73,6 +73,26 @@ ${button(params.link, 'Accept invitation')}
 <p style="margin:16px 0 0;font-size:13px;color:#596070">The invitation expires in ${String(params.ttlDays)} days.</p>`,
   );
   return { subject, text, html };
+}
+
+/** Reminder (ADR-025): the same minimal text as the push message and a sign-in link. */
+export function reminderEmail(params: {
+  organizationName: string;
+  title: string;
+  link: string;
+}): RenderedEmail {
+  const text = [
+    `${params.title} (${params.organizationName}).`,
+    '',
+    'Sign in to see the details:',
+    params.link,
+  ].join('\n');
+  const html = layout(
+    params.title,
+    `<p style="margin:0;font-size:14px;line-height:22px">This is a reminder from ${escapeHtml(params.organizationName)}. Sign in to see the details.</p>
+${button(params.link, 'Open HRM Platform')}`,
+  );
+  return { subject: params.title, text, html };
 }
 
 /** Scheduled report ready (ADR-022): a sign-in link only, never the file or its data. */

@@ -23,9 +23,11 @@ import {
   EmptyState,
   ErrorState,
   FormField,
+  FormGrid,
   Input,
   Select,
   Skeleton,
+  Table,
   Tabs,
   TabsContent,
   TabsList,
@@ -322,7 +324,7 @@ function ScheduleDialog({
       }
     >
       {error ? <Alert tone="destructive">{error}</Alert> : null}
-      <div className="grid grid-cols-2 gap-2">
+      <FormGrid>
         <FormField label="Repeat">
           <Select
             value={frequency}
@@ -359,9 +361,7 @@ function ScheduleDialog({
               }}
             />
           </FormField>
-        ) : (
-          <span />
-        )}
+        ) : null}
         <FormField label="Hour (organization time)">
           <Select
             value={String(hour)}
@@ -402,7 +402,7 @@ function ScheduleDialog({
           />
           Active
         </label>
-      </div>
+      </FormGrid>
       <FormField label="Recipients">
         <Input
           placeholder="Search members"
@@ -457,7 +457,7 @@ export function RunsTable({ runs }: { runs: ReportRunItem[] }) {
   return (
     <>
       {error ? <Alert tone="destructive">{error}</Alert> : null}
-      <table className="w-full text-sm">
+      <Table className="text-sm">
         <thead className="text-left text-muted-foreground">
           <tr>
             <th className="px-3 py-2 font-medium">Report</th>
@@ -507,7 +507,7 @@ export function RunsTable({ runs }: { runs: ReportRunItem[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }
@@ -566,7 +566,7 @@ function SavedList({ kind }: { kind: 'REPORT' | 'REGISTER' }) {
   return (
     <Card>
       <CardContent className="p-0">
-        <table className="w-full text-sm">
+        <Table className="text-sm">
           <thead className="text-left text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-medium">Name</th>
@@ -596,7 +596,7 @@ function SavedList({ kind }: { kind: 'REPORT' | 'REGISTER' }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </CardContent>
     </Card>
   );

@@ -1,19 +1,23 @@
 import { ApiClientError, createApiClient } from '@hrm/api-client';
 import type { AuthTokens } from '@hrm/shared-types';
 import { QueryClient } from '@tanstack/react-query';
+import Constants from 'expo-constants';
 import { useAuth } from '@/features/auth/auth-store';
+import { resolveApiUrl } from './api-url';
 import { CACHE_MAX_AGE_MS } from './query-cache';
 import { secureTokens } from './secure-storage';
 
 /**
- * Android emulators reach the host machine at 10.0.2.2; physical devices need the host's LAN IP.
- * Configure via EXPO_PUBLIC_API_BASE_URL.
+ * Set with EXPO_PUBLIC_API_BASE_URL. In development a `localhost` address is replaced by this
+ * computer's address on the network, so phones and emulators work without extra setup.
  */
 const configuredBaseUrl: unknown = process.env.EXPO_PUBLIC_API_BASE_URL;
-export const apiBaseUrl: string =
+export const apiBaseUrl: string = resolveApiUrl(
   typeof configuredBaseUrl === 'string' && configuredBaseUrl.length > 0
     ? configuredBaseUrl
-    : 'http://localhost:3100/api/v1';
+    : 'http://localhost:3100/api/v1',
+  __DEV__ ? Constants.expoConfig?.hostUri : null,
+);
 
 export type RefreshOutcome = 'ok' | 'rejected' | 'offline';
 

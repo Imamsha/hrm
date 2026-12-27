@@ -8,6 +8,7 @@ import {
 } from '../../infrastructure/database/prisma.service.js';
 import type { AuthPrincipal } from '../access/principal.js';
 import { AuditService, diffChanges } from '../audit/audit.service.js';
+import { definedOnly } from '../structure/structure.util.js';
 
 export async function timeSettings(tx: TenantTransaction, organizationId: string) {
   return tx.timeSettings.upsert({
@@ -26,6 +27,19 @@ export function toSettingsItem(s: Awaited<ReturnType<typeof timeSettings>>): Tim
     geolocationRequired: s.geolocationRequired,
     qrRotationSeconds: s.qrRotationSeconds,
     offlinePunchMaxHours: s.offlinePunchMaxHours,
+    geofenceEnabled: s.geofenceEnabled,
+    geofenceRadiusMeters: s.geofenceRadiusMeters,
+    locationMaxAccuracyMeters: s.locationMaxAccuracyMeters,
+    locationMaxAgeSeconds: s.locationMaxAgeSeconds,
+    wfhEnabled: s.wfhEnabled,
+    remindersEnabled: s.remindersEnabled,
+    reminderEmailEnabled: s.reminderEmailEnabled,
+    reminderHour: s.reminderHour,
+    approvalReminderHours: s.approvalReminderHours,
+    approvalReminderMax: s.approvalReminderMax,
+    upcomingReminderDays: s.upcomingReminderDays,
+    attendanceRemindersEnabled: s.attendanceRemindersEnabled,
+    missedPunchAfterMinutes: s.missedPunchAfterMinutes,
   };
 }
 
@@ -48,13 +62,14 @@ export class TimeSettingsService {
   ): Promise<TimeSettingsItem> {
     return this.prisma.withTenant(async (tx) => {
       const before = await timeSettings(tx, principal.organizationId ?? '');
+      const data = definedOnly(input);
       const row = await tx.timeSettings.update({
         where: { organizationId: before.organizationId },
-        data: input,
+        data,
       });
       const changes = diffChanges(
         toSettingsItem(before) as unknown as Record<string, unknown>,
-        input,
+        data,
       );
       if (Object.keys(changes).length > 0) {
         await this.audit.record(tx, {

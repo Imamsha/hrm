@@ -50,6 +50,10 @@ export interface LocationItem extends Audited {
   /** Decimal strings (never floats). */
   latitude: string | null;
   longitude: string | null;
+  /** Attendance radius in metres; null = the organization's default. */
+  attendanceRadiusMeters: number | null;
+  /** Punch methods allowed here; empty = whatever the organization allows. */
+  attendanceMethods: ('WEB' | 'MOBILE' | 'QR')[];
 }
 
 export interface BranchItem extends Audited {

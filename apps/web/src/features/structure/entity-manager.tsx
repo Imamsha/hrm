@@ -57,6 +57,8 @@ export interface EntityConfig<T extends Base> {
   toValues: (item: T) => FormValues;
   title: (item: T) => string;
   filters?: ListFilter[];
+  /** Reshapes the form body before validation and submit (see `ResourceForm`). */
+  transform?: (body: Record<string, unknown>) => Record<string, unknown>;
 }
 
 const STATUS_OPTIONS: SelectOption[] = [
@@ -95,6 +97,7 @@ function EntityForm<T extends Base>({
       onDone={onDone}
       editing={editing}
       {...(editing ? { statusOptions: STATUS_OPTIONS } : {})}
+      {...(config.transform ? { transform: config.transform } : {})}
     />
   );
 }

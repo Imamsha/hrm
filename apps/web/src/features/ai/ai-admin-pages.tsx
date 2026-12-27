@@ -14,6 +14,7 @@ import {
   FormGrid,
   Input,
   Skeleton,
+  Table,
 } from '@hrm/ui-web';
 import { aiSettingsSchema } from '@hrm/validation';
 import { RefreshCcw } from 'lucide-react';
@@ -167,7 +168,7 @@ function KnowledgeIndex({ enabled }: { enabled: boolean }) {
             }
           />
         ) : (
-          <table className="w-full text-sm" aria-label="Indexed sources">
+          <Table className="text-sm" aria-label="Indexed sources">
             <thead className="text-left text-muted-foreground">
               <tr>
                 <th className="py-2 pr-3 font-normal">Title</th>
@@ -200,7 +201,7 @@ function KnowledgeIndex({ enabled }: { enabled: boolean }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </CardContent>
     </Card>
@@ -279,7 +280,7 @@ function Breakdown({
         {!rows.length ? (
           <p className="text-sm text-muted-foreground">No usage.</p>
         ) : (
-          <table className="w-full text-sm" aria-label={title}>
+          <Table className="text-sm" aria-label={title}>
             <thead className="text-left text-muted-foreground">
               <tr>
                 <th className="py-2 pr-3 font-normal">Name</th>
@@ -298,7 +299,7 @@ function Breakdown({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </CardContent>
     </Card>
@@ -336,7 +337,7 @@ export function AiUsagePage() {
         <ErrorState title="Could not load AI usage" />
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid gap-3 sm:grid-cols-4" aria-label="Totals">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4" aria-label="Totals">
             {[
               ['Calls', u.calls.toLocaleString()],
               [

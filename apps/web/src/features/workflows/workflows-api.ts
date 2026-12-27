@@ -39,6 +39,7 @@ export const useLibrary = () => useQuery(q<LibraryDocumentItem[]>('library', '/l
 
 export const PROCESS_LABEL: Record<WorkflowProcessValue, string> = {
   LEAVE_REQUEST: 'Leave requests',
+  WFH_REQUEST: 'Work-from-home requests',
   EXPENSE_CLAIM: 'Expense claims (manager stage)',
   TRAVEL_REQUEST: 'Travel requests',
   TIMESHEET: 'Timesheets',
@@ -46,6 +47,7 @@ export const PROCESS_LABEL: Record<WorkflowProcessValue, string> = {
 };
 export const MEASURE_LABEL: Record<WorkflowProcessValue, string> = {
   LEAVE_REQUEST: 'days',
+  WFH_REQUEST: 'days',
   EXPENSE_CLAIM: 'claimed amount',
   TRAVEL_REQUEST: 'estimated cost',
   TIMESHEET: 'hours',

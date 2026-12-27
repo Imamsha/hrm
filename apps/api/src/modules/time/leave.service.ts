@@ -2,6 +2,7 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import {
   countLeaveDays,
   Decimal,
+  describePeriod,
   leaveYearOf,
   leaveYearRange,
   validateLeaveSessions,
@@ -14,6 +15,7 @@ import {
   type LeaveTypeItem,
   type PaginatedResult,
   PERMISSIONS,
+  type TimeConflictItem,
 } from '@hrm/shared-types';
 import type {
   balanceAdjustmentSchema,
@@ -34,6 +36,7 @@ import {
 import { type AuthPrincipal, can } from '../access/principal.js';
 import { WorkflowEngine } from '../workflows/workflow-engine.service.js';
 import { WorkflowRegistry } from '../workflows/workflow-registry.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { AuditService, diffChanges } from '../audit/audit.service.js';
 import { employeeRefSelect, toEmployeeRef } from '../employees/employee-mapper.js';
 import {
@@ -46,6 +49,14 @@ import {
 } from '../employees/employee-scope.js';
 import { definedOnly, mapWriteError } from '../structure/structure.util.js';
 import { applies, balanceOf, ensureLedger, type LeaveTypeRow } from './leave-ledger.js';
+import {
+  attendanceConflicts,
+  lockEmployee,
+  mapTimeWriteError,
+  periodOf,
+  requestConflicts,
+  throwConflicts,
+} from './time-conflicts.js';
 import {
   employeeCalendar,
   isSelfSubject,
@@ -118,6 +129,7 @@ export class LeaveService implements OnModuleInit {
     private readonly audit: AuditService,
     private readonly engine: WorkflowEngine,
     private readonly registry: WorkflowRegistry,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Lets the approval inbox summarise and decide leave requests (ADR-018). */
@@ -308,15 +320,31 @@ export class LeaveService implements OnModuleInit {
     principal: AuthPrincipal,
     employeeId: string,
     input: RequestInput,
+    /** The caller's own pending request being edited: ignored as a conflict. */
+    editingId?: string,
   ): Promise<LeavePreview> {
     return this.prisma.withTenant(async (tx) => {
       const s = await this.subject(tx, principal, employeeId);
-      const r = await this.evaluate(tx, principal, s, input, employeeId === 'self');
+      const editing = editingId
+        ? await tx.leaveRequest.findFirst({
+            where: { id: editingId, employeeId: s.id, status: 'PENDING' },
+            select: requestSelect,
+          })
+        : null;
+      const r = await this.evaluate(
+        tx,
+        principal,
+        s,
+        input,
+        employeeId === 'self',
+        editing ?? undefined,
+      );
       return {
         days: r.days.toFixed(2),
         breakdown: r.breakdown,
         balance: r.balance,
-        problems: r.problems.map((p) => p.message),
+        problems: [...r.conflicts.map((c) => c.message), ...r.problems.map((p) => p.message)],
+        conflicts: r.conflicts,
       };
     });
   }
@@ -329,43 +357,43 @@ export class LeaveService implements OnModuleInit {
   ): Promise<LeaveRequestItem> {
     return this.prisma.withTenant(async (tx) => {
       const id = employeeId === 'self' ? await selfEmployeeId(tx, principal) : employeeId;
-      await tx.$queryRaw`SELECT id FROM employees WHERE id = ${id}::uuid FOR UPDATE`;
+      await lockEmployee(tx, id);
       const s = await this.subject(tx, principal, employeeId);
       if (employeeId !== 'self' && !can(principal, P.LEAVE_REQUEST_APPROVE, s.attributes))
         throw AppException.forbidden();
-      const r = await this.evaluate(tx, principal, s, input, employeeId === 'self');
-      const blocking = r.problems.find((p) => !p.balance || !r.type.allowNegativeBalance);
-      if (blocking) throw AppException.badRequest(blocking.message, blocking.path);
-      const row = await tx.leaveRequest.create({
-        data: {
-          organizationId: principal.organizationId ?? '',
-          employeeId: s.id,
-          leaveTypeId: r.type.id,
-          startDate: toDate(input.startDate),
-          endDate: toDate(input.endDate),
-          startSession: input.startSession,
-          endSession: input.endSession,
-          days: r.days.toFixed(2),
-          reason: input.reason ?? null,
-          approverEmployeeId: s.managerId && s.managerId !== s.id ? s.managerId : null,
-          requestedByUserId: principal.userId,
-        },
-        select: requestSelect,
-      });
-      const wf = await this.engine.start(tx, principal, {
-        process: 'LEAVE_REQUEST',
-        subjectId: row.id,
-        requesterEmployeeId: s.id,
-        measure: r.days.toFixed(2),
-      });
-      if (!wf)
-        await this.engine.notifyApprovers(tx, {
-          process: 'LEAVE_REQUEST',
-          subjectId: row.id,
-          approverEmployeeIds: [row.approverEmployeeId ?? s.managerId],
-          requesterEmployeeId: s.id,
-          actorMembershipId: principal.membershipId,
+      // A retried submission (same client id) is recorded once.
+      if (input.clientRequestId) {
+        const seen = await tx.leaveRequest.findFirst({
+          where: { clientRequestId: input.clientRequestId },
+          select: requestSelect,
         });
+        if (seen) {
+          if (seen.employeeId !== s.id) throw AppException.conflict('Duplicate request id');
+          return this.toItem(tx, principal, seen);
+        }
+      }
+      const r = await this.evaluate(tx, principal, s, input, employeeId === 'self');
+      this.assertAllowed(r);
+      const row = await tx.leaveRequest
+        .create({
+          data: {
+            organizationId: principal.organizationId ?? '',
+            employeeId: s.id,
+            leaveTypeId: r.type.id,
+            startDate: toDate(input.startDate),
+            endDate: toDate(input.endDate),
+            startSession: input.startSession,
+            endSession: input.endSession,
+            days: r.days.toFixed(2),
+            reason: input.reason ?? null,
+            approverEmployeeId: s.managerId && s.managerId !== s.id ? s.managerId : null,
+            requestedByUserId: principal.userId,
+            clientRequestId: input.clientRequestId ?? null,
+          },
+          select: requestSelect,
+        })
+        .catch(mapTimeWriteError);
+      await this.route(tx, principal, s, row);
       await this.audit.record(tx, {
         action: 'leave.requested',
         entityType: 'leave_request',
@@ -376,6 +404,94 @@ export class LeaveService implements OnModuleInit {
           days: r.days.toFixed(2),
           by: employeeId === 'self' ? 'self' : 'hr',
         },
+      });
+      return this.toItem(tx, principal, row);
+    });
+  }
+
+  /** Starts the approval workflow, or tells the built-in approver. */
+  private async route(
+    tx: TenantTransaction,
+    principal: AuthPrincipal,
+    s: Subject,
+    row: RequestRow,
+  ) {
+    const wf = await this.engine.start(tx, principal, {
+      process: 'LEAVE_REQUEST',
+      subjectId: row.id,
+      requesterEmployeeId: s.id,
+      measure: row.days.toFixed(2),
+    });
+    if (!wf)
+      await this.engine.notifyApprovers(tx, {
+        process: 'LEAVE_REQUEST',
+        subjectId: row.id,
+        approverEmployeeIds: [row.approverEmployeeId ?? s.managerId],
+        requesterEmployeeId: s.id,
+        actorMembershipId: principal.membershipId,
+      });
+  }
+
+  /** Conflicts are a 409 naming the records; anything else that blocks the request is a 400. */
+  private assertAllowed(r: {
+    conflicts: TimeConflictItem[];
+    problems: Problem[];
+    type: LeaveTypeRow;
+  }): void {
+    throwConflicts(r.conflicts);
+    const blocking = r.problems.find((p) => !p.balance || !r.type.allowNegativeBalance);
+    if (blocking) throw AppException.badRequest(blocking.message, blocking.path);
+  }
+
+  /**
+   * Changes the caller's own pending request. The approval starts again from the first step, so
+   * nobody approves dates they have not seen.
+   */
+  update(principal: AuthPrincipal, id: string, input: RequestInput): Promise<LeaveRequestItem> {
+    return this.prisma.withTenant(async (tx) => {
+      const me = await selfEmployeeId(tx, principal);
+      await lockEmployee(tx, me);
+      const before = await tx.leaveRequest.findFirst({
+        where: { id, employeeId: me },
+        select: requestSelect,
+      });
+      if (!before) throw AppException.notFound('Leave request');
+      if (before.status !== 'PENDING')
+        throw AppException.conflict('Only pending requests can be changed; cancel it instead');
+      const s = await this.subject(tx, principal, 'self');
+      const r = await this.evaluate(tx, principal, s, input, true, before);
+      this.assertAllowed(r);
+      const row = await tx.leaveRequest
+        .update({
+          where: { id },
+          data: {
+            leaveTypeId: r.type.id,
+            startDate: toDate(input.startDate),
+            endDate: toDate(input.endDate),
+            startSession: input.startSession,
+            endSession: input.endSession,
+            days: r.days.toFixed(2),
+            reason: input.reason ?? null,
+            approverEmployeeId: s.managerId && s.managerId !== s.id ? s.managerId : null,
+          },
+          select: requestSelect,
+        })
+        .catch(mapTimeWriteError);
+      await this.engine.cancel(tx, 'LEAVE_REQUEST', id);
+      await this.notifications.closeApprovals(tx, { type: 'LEAVE_REQUEST', id });
+      await this.route(tx, principal, s, row);
+      const shape = (x: RequestRow) => ({
+        leaveType: x.leaveType.code,
+        ...periodOf(x),
+        days: x.days.toFixed(2),
+        reason: x.reason,
+      });
+      await this.audit.record(tx, {
+        action: 'leave.updated',
+        entityType: 'leave_request',
+        entityId: id,
+        changes: diffChanges(shape(before), shape(row)),
+        metadata: { employeeId: s.id },
       });
       return this.toItem(tx, principal, row);
     });
@@ -454,9 +570,7 @@ export class LeaveService implements OnModuleInit {
     input: z.output<typeof decisionSchema>,
   ): Promise<LeaveRequestItem> {
     return this.prisma.withTenant(async (tx) => {
-      const r = await tx.leaveRequest.findFirst({ where: { id }, select: requestSelect });
-      if (!r) throw AppException.notFound('Leave request');
-      await tx.$queryRaw`SELECT id FROM employees WHERE id = ${r.employeeId}::uuid FOR UPDATE`;
+      const r = await this.lockedRequest(tx, id);
       const s = await subjectOf(tx, r.employeeId);
       if (!s) throw AppException.notFound('Leave request');
       if (!(await this.canDecide(tx, principal, s, r))) {
@@ -466,6 +580,9 @@ export class LeaveService implements OnModuleInit {
       }
       if (r.status !== 'PENDING')
         throw AppException.conflict('This request has already been decided');
+      if (input.decision === 'APPROVED')
+        throwConflicts(await attendanceConflicts(tx, s, 'LEAVE', periodOf(r)));
+      await this.notifications.closeApprovals(tx, { type: 'LEAVE_REQUEST', id });
       const outcome = await this.engine.decide(
         tx,
         principal,
@@ -504,16 +621,18 @@ export class LeaveService implements OnModuleInit {
             `Insufficient balance: ${b.balance} day(s) left, ${r.days.toFixed(2)} requested`,
           );
       }
-      const row = await tx.leaveRequest.update({
-        where: { id },
-        data: {
-          status: decision,
-          decidedByUserId: principal.userId,
-          decidedAt: new Date(),
-          decisionNote: input.note ?? null,
-        },
-        select: requestSelect,
-      });
+      const row = await tx.leaveRequest
+        .update({
+          where: { id },
+          data: {
+            status: decision,
+            decidedByUserId: principal.userId,
+            decidedAt: new Date(),
+            decisionNote: input.note ?? null,
+          },
+          select: requestSelect,
+        })
+        .catch(mapTimeWriteError);
       if (decision === 'APPROVED' && type.tracksBalance) {
         await tx.leaveLedgerEntry.create({
           data: {
@@ -553,8 +672,7 @@ export class LeaveService implements OnModuleInit {
    */
   cancel(principal: AuthPrincipal, id: string): Promise<LeaveRequestItem> {
     return this.prisma.withTenant(async (tx) => {
-      const r = await tx.leaveRequest.findFirst({ where: { id }, select: requestSelect });
-      if (!r) throw AppException.notFound('Leave request');
+      const r = await this.lockedRequest(tx, id);
       const s = await subjectOf(tx, r.employeeId);
       if (!s) throw AppException.notFound('Leave request');
       const self = isSelfSubject(principal, s);
@@ -607,11 +725,32 @@ export class LeaveService implements OnModuleInit {
           by: self ? 'self' : 'approver',
         },
       });
+      await this.notifications.closeApprovals(tx, { type: 'LEAVE_REQUEST', id });
+      await this.notifications.notify(tx, {
+        employeeIds: self ? [r.approverEmployeeId ?? s.managerId] : [s.id],
+        category: 'REQUESTS',
+        type: 'request.cancelled',
+        title: self ? 'A leave request was cancelled' : 'Your leave request was cancelled',
+        body: `${self ? `${s.ref.displayName} — ` : ''}${r.leaveType.name}, ${describePeriod(periodOf(r))}`,
+        link: self ? '/me/approvals' : '/me/leave',
+        entity: { type: 'LEAVE_REQUEST', id },
+        actorMembershipId: principal.membershipId,
+      });
       return this.toItem(tx, principal, row);
     });
   }
 
   // ------------------------------------------------------------------ internals
+
+  /** Reads a request after taking the employee's lock, so its status cannot change underneath. */
+  private async lockedRequest(tx: TenantTransaction, id: string): Promise<RequestRow> {
+    const owner = await tx.leaveRequest.findFirst({ where: { id }, select: { employeeId: true } });
+    if (!owner) throw AppException.notFound('Leave request');
+    await lockEmployee(tx, owner.employeeId);
+    const r = await tx.leaveRequest.findFirst({ where: { id }, select: requestSelect });
+    if (!r) throw AppException.notFound('Leave request');
+    return r;
+  }
 
   /** The employee acted on: yourself, or someone visible through `leave.request.read` (ABAC). */
   private async subject(
@@ -647,12 +786,15 @@ export class LeaveService implements OnModuleInit {
     s: Subject,
     input: RequestInput,
     self: boolean,
+    /** The pending request being changed: ignored as a conflict and given back to the balance. */
+    editing?: RequestRow,
   ): Promise<{
     type: LeaveTypeRow;
     days: Decimal;
     breakdown: LeavePreview['breakdown'];
     balance: LeaveBalanceItem | null;
     problems: Problem[];
+    conflicts: TimeConflictItem[];
   }> {
     const problems: Problem[] = [];
     const type = await tx.leaveType.findFirst({ where: { id: input.leaveTypeId } });
@@ -713,9 +855,13 @@ export class LeaveService implements OnModuleInit {
         path: 'endDate',
       });
 
-    const overlap = await this.overlap(tx, s.id, input);
-    if (overlap)
-      problems.push({ message: `Overlaps an existing ${overlap} request`, path: 'startDate' });
+    const conflicts =
+      input.endDate < input.startDate
+        ? []
+        : [
+            ...(await requestConflicts(tx, s.id, input, editing?.id)),
+            ...(await attendanceConflicts(tx, s, 'LEAVE', input)),
+          ];
 
     let balance: LeaveBalanceItem | null = null;
     if (type.tracksBalance) {
@@ -728,6 +874,16 @@ export class LeaveService implements OnModuleInit {
         settings.leaveYearStartMonth,
       );
       balance = await balanceOf(tx, s.id, type, year, settings.leaveYearStartMonth);
+      if (
+        editing?.leaveType.id === type.id &&
+        leaveYearOf(isoDate(editing.startDate), settings.leaveYearStartMonth) === year
+      ) {
+        balance = {
+          ...balance,
+          pending: new Decimal(balance.pending).sub(editing.days).toFixed(2),
+          available: new Decimal(balance.available).add(editing.days).toFixed(2),
+        };
+      }
       if (new Decimal(balance.available).lt(days))
         problems.push({
           message: `Insufficient balance: ${balance.available} day(s) available, ${days.toFixed(2)} requested`,
@@ -745,46 +901,8 @@ export class LeaveService implements OnModuleInit {
       })),
       balance,
       problems,
+      conflicts,
     };
-  }
-
-  /** Half-day aware overlap with pending/approved requests; returns the clashing status. */
-  private async overlap(
-    tx: TenantTransaction,
-    employeeId: string,
-    input: RequestInput,
-  ): Promise<string | null> {
-    const existing = await tx.leaveRequest.findMany({
-      where: {
-        employeeId,
-        status: { in: ['PENDING', 'APPROVED'] },
-        startDate: { lte: toDate(input.endDate) },
-        endDate: { gte: toDate(input.startDate) },
-      },
-      select: {
-        startDate: true,
-        endDate: true,
-        startSession: true,
-        endSession: true,
-        status: true,
-      },
-    });
-    const halves = (from: string, to: string, ss: string, es: string) => {
-      const set = new Set<string>();
-      for (let d = from; d <= to; d = addDays(d, 1)) {
-        const am = !(d === from && ss === 'SECOND_HALF') && !(from === to && ss === 'SECOND_HALF');
-        const pm = !(d === to && es === 'FIRST_HALF') && !(from === to && ss === 'FIRST_HALF');
-        if (am) set.add(`${d}:AM`);
-        if (pm) set.add(`${d}:PM`);
-      }
-      return set;
-    };
-    const wanted = halves(input.startDate, input.endDate, input.startSession, input.endSession);
-    for (const e of existing) {
-      const taken = halves(isoDate(e.startDate), isoDate(e.endDate), e.startSession, e.endSession);
-      for (const h of wanted) if (taken.has(h)) return e.status.toLowerCase();
-    }
-    return null;
   }
 
   private async toItem(

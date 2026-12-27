@@ -37,33 +37,60 @@ named tenants instead of cleaning up.
 
 ## Demo data for manual testing
 
-With the API running (`pnpm dev`) and Mailpit up, run:
-
 ```bash
-pnpm seed:demo
+pnpm infra:up          # Postgres, Redis, storage, Mailpit
+pnpm db:deploy
+pnpm dev               # API :3100, web :5180 (leave it running)
+pnpm seed:demo         # in a second terminal; takes a few minutes (sign-in rate limit)
+pnpm seed:demo:check   # optional: signs in as everyone and checks their screens and limits
 ```
 
-This creates one demo organization, **Acme Demo Pvt Ltd**, through the real API (local URLs only).
-All users share the password `Demo-Pass-2026`:
+This creates one fictional organization, **Meridian Demo Pvt Ltd**, with two branches,
+**Bengaluru HQ** and **Pune Delivery Centre**, through the real API (local URLs only). Each branch
+has its own departments, work week, holidays, shifts, people, project and client. Sign in at
+http://localhost:5180. All accounts share the password `Demo-Pass-2026`:
 
-| Role               | User            | Sign in as            | What to try                                                                             |
-| ------------------ | --------------- | --------------------- | --------------------------------------------------------------------------------------- |
-| Owner              | Priya Sharma    | owner@hrm-demo.test   | Everything: setup, workflows, reports                                                   |
-| Organization admin | Arjun Mehta     | admin@hrm-demo.test   | IT helpdesk queue (Rahul's ticket)                                                      |
-| HR admin           | Kavitha Rao     | hr@hrm-demo.test      | Approve Sneha's resignation, exit checklist, HR helpdesk, compliance task               |
-| Finance            | Rohan Iyer      | finance@hrm-demo.test | Second approval of Ananya's 12,000 claim (after the manager), invoices, compliance task |
-| Manager            | Vikram Singh    | manager@hrm-demo.test | Approve Ananya's leave, claim and timesheet; project board and sprint                   |
-| Employee           | Ananya Das      | ananya@hrm-demo.test  | Leave, claim, timesheet, course, goals, survey, recognition                             |
-| Employee           | Rahul Verma     | rahul@hrm-demo.test   | Allocated laptop, raised helpdesk ticket, approved leave                                |
-| Employee           | Sneha Kapoor    | sneha@hrm-demo.test   | Appointment letter to accept, pending resignation                                       |
-| Client             | Maria Fernandes | client@hrm-demo.test  | Client portal: Globex project and client-visible items                                  |
+| Role                 | User            | Sign in as                        | Branch    | What to try                                                                                      |
+| -------------------- | --------------- | --------------------------------- | --------- | ------------------------------------------------------------------------------------------------ |
+| Owner                | Priya Sharma    | owner@meridian-demo.test          | Both      | Analytics, Reports, Members, Roles, Audit log, Workflows; Vikram's leave to approve              |
+| Organization admin   | Arjun Mehta     | admin@meridian-demo.test          | Bengaluru | Helpdesk (IT queue), Assets, Members                                                             |
+| HR admin             | Kavitha Rao     | hr@meridian-demo.test             | Bengaluru | Sneha's resignation, a requisition to approve, applications, onboarding, separations, compliance |
+| HR admin, Pune only  | Farah Shaikh    | hr.pune@meridian-demo.test        | Pune      | Employees, attendance and leave show Pune people only; Pune facilities tickets                   |
+| Finance              | Rohan Iyer      | finance@meridian-demo.test        | Bengaluru | Verify Isha's claim, Sneha's 11,200 claim (second approval), invoices, payroll setup             |
+| Manager              | Vikram Singh    | manager@meridian-demo.test        | Bengaluru | Ananya's leave, claim, timesheet and attendance correction; WEB board; annual reviews            |
+| Manager              | Meera Kulkarni  | manager.pune@meridian-demo.test   | Pune      | Karan's trip and leave, Isha's timesheet, LOG board, improvement plan                            |
+| Employee             | Ananya Das      | ananya@meridian-demo.test         | Bengaluru | Pending requests, approved trip, course in progress, goals, open survey                          |
+| Employee             | Rahul Verma     | rahul@meridian-demo.test          | Bengaluru | Approved leave, settled trip, draft claim, returned timesheet, IT ticket                         |
+| Employee, new joiner | Divya Nambiar   | divya@meridian-demo.test          | Bengaluru | Onboarding tasks, laptop to acknowledge                                                          |
+| Employee             | Sneha Kapoor    | sneha@meridian-demo.test          | Bengaluru | Appointment letter to accept, pending resignation                                                |
+| Employee             | Karan Patil     | karan@meridian-demo.test          | Pune      | Trip waiting, reimbursed claim, finished course, draft timesheet                                 |
+| Employee             | Isha Joshi      | isha@meridian-demo.test           | Pune      | Submitted timesheet, claim with finance, interview feedback to give                              |
+| Employee, on notice  | Omkar Deshpande | omkar@meridian-demo.test          | Pune      | Exit checklist and interview, rejected claim and leave                                           |
+| Client (Bluepeak)    | Maria Fernandes | client@meridian-demo.test         | –         | Portal: WEB project, shared items, a request, invoices                                           |
+| Client (Harbour)     | Daniel Okafor   | client.harbour@meridian-demo.test | –         | Portal: LOG project only                                                                         |
 
-- Re-running stops if the demo organization already exists. `DEMO_TAG=2 pnpm seed:demo` creates a
-  second one (users `@hrm-demo-2.test`).
+- **Repeatable:** if the organization exists and is complete, re-running adds nothing and prints the
+  accounts. If an earlier run stopped half-way, the command changes nothing and exits with an error.
+- **Fresh copy:** `DEMO_TAG=2 pnpm seed:demo` (PowerShell: `$env:DEMO_TAG='2'; pnpm seed:demo`)
+  creates a separate organization with accounts `@meridian-demo-2.test`. There is no delete: the
+  audit log is append-only. To start over completely, recreate your local database, which also
+  removes every other local organization.
 - Overrides: `DEMO_API_URL`, `DEMO_MAILPIT_URL`, `DEMO_PASSWORD`.
-- All names, amounts and dates are fictional. **No payroll statutory rules or payroll runs are
-  seeded**; configure them under Payroll with sourced values.
-- Invitation e-mails are in Mailpit (http://localhost:8025).
+- Everything is fictional. **Not seeded on purpose:** statutory payroll rules, payroll runs, bank
+  accounts, tax identifiers, AI chats. Salaries and the 10% invoice tax are labelled as demo values.
+- Dates are relative to the day you seed. Next year's leave is only credited when that year starts.
+- An "Acme Demo Pvt Ltd" organization (`@hrm-demo.test`) comes from the older seed and is separate.
+
+## What is covered (time conflicts, work from home, reminders)
+
+- **API integration** (`time-conflicts.int.test.ts`, 25 tests): duplicate, partly overlapping,
+  contained and boundary requests; simultaneous submissions; edits, cancellation, approval,
+  rejection and retries; repeated, simultaneous and offline punches; positions inside and outside
+  the radius, missing, stale and inaccurate; missing branch; audited manual corrections; who sees
+  coordinates; reminder timing, time zones, single delivery, stopping when resolved, tenant
+  isolation.
+- **Business rules** (`time-conflicts.test.ts`), **web** (`time.test.tsx`) and **mobile** (leave,
+  attendance and approval screens): conflict messages, editing, retry keys, location errors.
 
 ## What is covered (Phase 14b)
 

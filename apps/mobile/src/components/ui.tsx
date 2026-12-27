@@ -2,6 +2,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   RefreshControl,
@@ -66,7 +67,14 @@ export function QueryState({
   errorTitle: string;
   onRetry?: () => void;
 }) {
-  if (pending) return <Text muted>Loading…</Text>;
+  const t = useTheme();
+  if (pending)
+    return (
+      <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel="Loading">
+        <ActivityIndicator color={t.colors.primary} />
+        <Text muted>Loading…</Text>
+      </View>
+    );
   if (!error) return null;
   return (
     <Card>
@@ -148,7 +156,11 @@ export function ListRow({
           </Text>
         ) : null}
       </View>
-      {trailing ? <Text variant="label">{trailing}</Text> : null}
+      {trailing ? (
+        <Text variant="label" style={styles.trailing}>
+          {trailing}
+        </Text>
+      ) : null}
     </View>
   );
   if (!onPress) return body;
@@ -177,6 +189,7 @@ export function TextField({
       <Text variant="label">{label}</Text>
       <TextInput
         accessibilityLabel={label}
+        accessibilityHint={error ?? undefined}
         placeholderTextColor={t.colors.mutedForeground}
         style={[
           styles.input,
@@ -190,7 +203,11 @@ export function TextField({
         {...props}
       />
       {error ? (
-        <Text variant="caption" style={{ color: t.colors.destructive }}>
+        <Text
+          variant="caption"
+          accessibilityLiveRegion="polite"
+          style={{ color: t.colors.destructive }}
+        >
           {error}
         </Text>
       ) : null}
@@ -248,7 +265,11 @@ export function Choice<V extends string>({
         })}
       </View>
       {error ? (
-        <Text variant="caption" style={{ color: t.colors.destructive }}>
+        <Text
+          variant="caption"
+          accessibilityLiveRegion="polite"
+          style={{ color: t.colors.destructive }}
+        >
           {error}
         </Text>
       ) : null}
@@ -311,7 +332,11 @@ export function DateField({
         />
       ) : null}
       {error ? (
-        <Text variant="caption" style={{ color: t.colors.destructive }}>
+        <Text
+          variant="caption"
+          accessibilityLiveRegion="polite"
+          style={{ color: t.colors.destructive }}
+        >
           {error}
         </Text>
       ) : null}
@@ -320,7 +345,10 @@ export function DateField({
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 12 },
+  // Readable line length on tablets and in landscape.
+  content: { padding: 16, gap: 12, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  trailing: { maxWidth: '45%', textAlign: 'right' },
   banner: {
     flexDirection: 'row',
     gap: 10,
@@ -330,8 +358,22 @@ const styles = StyleSheet.create({
   },
   bar: { width: 3, borderRadius: 2 },
   field: { gap: 2 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 10,
+    minHeight: 44,
+  },
   input: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, minHeight: 36 },
+  chip: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minHeight: 44,
+    minWidth: 44,
+    maxWidth: '100%',
+    justifyContent: 'center',
+  },
 });

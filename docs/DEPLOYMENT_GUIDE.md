@@ -36,8 +36,11 @@ Do **not** put `NODE_ENV` in the root `.env`: Vite loads that file and would pro
 development build of the web app. The API defaults to `development`; set `NODE_ENV=production`
 in the deployment environment instead.
 
-Mobile: Android emulator → set `EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3100/api/v1`; physical
-device → host LAN IP, and add the Expo origin to `CORS_ORIGINS` if testing Expo web.
+Mobile: with a `localhost` API address, a development build or Expo Go reaches the API on the
+computer that serves the app, so a phone on the same Wi-Fi needs no setting. Set
+`EXPO_PUBLIC_API_BASE_URL` only for an API elsewhere. Expo Go must be the version for SDK 58; if
+another project already uses port 8081, open the address Expo prints (for example
+`exp://<LAN IP>:8082`). Add the Expo origin to `CORS_ORIGINS` if testing Expo web.
 
 ## Authentication settings (Phase 02)
 

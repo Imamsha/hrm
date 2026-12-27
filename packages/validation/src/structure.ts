@@ -140,6 +140,15 @@ const locationFields = z.object({
   timezone: timezoneSchema.nullable().optional(),
   latitude: decimalCoordinate(-90, 90),
   longitude: decimalCoordinate(-180, 180),
+  attendanceRadiusMeters: z
+    .union([z.literal(''), z.null(), z.coerce.number().int().min(25).max(10_000)])
+    .optional()
+    .transform((v) => (v === '' ? null : v)),
+  attendanceMethods: z
+    .array(z.enum(['WEB', 'MOBILE', 'QR']))
+    .max(3)
+    .optional()
+    .transform((v) => (v ? [...new Set(v)] : v)),
 });
 const isBlank = (x: string | null | undefined) => x === null || x === undefined;
 /** On create both are absent or both present; on update only fields being changed are checked. */

@@ -13,6 +13,7 @@ import type {
   ShiftItem,
   TimeSettingsItem,
   TodayAttendance,
+  WfhRequestItem,
 } from '@hrm/shared-types';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -55,8 +56,9 @@ export const useTimeSettings = () =>
     queryFn: () => api.get<TimeSettingsItem>('/attendance/settings'),
   });
 
-export const useLeaveTypes = (includeInactive = false) =>
+export const useLeaveTypes = (includeInactive = false, enabled = true) =>
   useQuery({
+    enabled,
     queryKey: [...TIME, 'leave-types', includeInactive],
     queryFn: () => api.get<LeaveTypeItem[]>('/leave/types', { query: { includeInactive } }),
   });
@@ -71,6 +73,14 @@ export function useLeaveRequests(path: string, q: Params) {
   return useQuery<PaginatedResult<LeaveRequestItem>>({
     queryKey: [...TIME, 'leave-requests', path, q],
     queryFn: () => api.getPage<LeaveRequestItem>(path, { query: q }),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useWfhRequests(path: string, q: Params) {
+  return useQuery<PaginatedResult<WfhRequestItem>>({
+    queryKey: [...TIME, 'wfh-requests', path, q],
+    queryFn: () => api.getPage<WfhRequestItem>(path, { query: q }),
     placeholderData: keepPreviousData,
   });
 }
@@ -154,6 +164,16 @@ export const SESSION_LABEL = {
   FIRST_HALF: 'First half',
   SECOND_HALF: 'Second half',
 } as const;
+
+/** "2026-12-03 (second half) → 2026-12-05". */
+export function requestRange(r: LeaveRequestItem | WfhRequestItem): string {
+  const s = r.startSession === 'FULL' ? '' : ` (${SESSION_LABEL[r.startSession].toLowerCase()})`;
+  const e =
+    r.endSession === 'FULL' || r.startDate === r.endDate
+      ? ''
+      : ` (${SESSION_LABEL[r.endSession].toLowerCase()})`;
+  return r.startDate === r.endDate ? `${r.startDate}${s}` : `${r.startDate}${s} → ${r.endDate}${e}`;
+}
 
 export const REQUEST_VARIANT = {
   PENDING: 'warning',

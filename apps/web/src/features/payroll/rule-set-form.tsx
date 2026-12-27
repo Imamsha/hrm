@@ -56,7 +56,7 @@ function RowsEditor({
   addLabel: string;
 }) {
   return (
-    <fieldset className="flex flex-col gap-2 sm:col-span-2">
+    <fieldset className="flex flex-col gap-2 col-span-full">
       <legend className="mb-1 text-sm font-medium">{label}</legend>
       {value.map((r, i) => (
         <div key={i} className="flex items-center gap-2">
@@ -65,7 +65,7 @@ function RowsEditor({
               <Select
                 key={c.key}
                 aria-label={`${label} ${String(i + 1)} ${c.label}`}
-                className="min-w-0 flex-1"
+                className="min-w-0 flex-1 basis-48 break-words"
                 value={r[c.key] ?? ''}
                 options={c.options}
                 onChange={(e) => {
@@ -77,7 +77,7 @@ function RowsEditor({
                 key={c.key}
                 aria-label={`${label} ${String(i + 1)} ${c.label}`}
                 placeholder={c.placeholder ?? c.label}
-                className="min-w-0 flex-1"
+                className="min-w-0 flex-1 basis-48 break-words"
                 value={r[c.key] ?? ''}
                 onChange={(e) => {
                   onChange(value.map((x, j) => (j === i ? { ...x, [c.key]: e.target.value } : x)));
@@ -415,7 +415,7 @@ export function RuleSetForm({
           is saved as a draft until you activate it.
         </Alert>
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Rule type" required>
             <Select
               value={type}
@@ -434,7 +434,7 @@ export function RuleSetForm({
             label="Source"
             required
             description="Notification, circular, Act section or schedule the values come from."
-            className="sm:col-span-2"
+            className="col-span-full"
           >
             <Input
               value={str(d, 'sourceReference')}
@@ -563,7 +563,7 @@ export function RuleSetForm({
               {senior.map((g, i) => (
                 <div
                   key={i}
-                  className="flex flex-col gap-2 rounded-md border border-border p-2 sm:col-span-2"
+                  className="flex flex-col gap-2 rounded-md border border-border p-2 col-span-full"
                 >
                   <div className="flex items-center gap-2">
                     <Input
@@ -608,7 +608,7 @@ export function RuleSetForm({
                   />
                 </div>
               ))}
-              <div className="sm:col-span-2">
+              <div className="col-span-full">
                 <Button
                   size="sm"
                   variant="outline"
@@ -689,7 +689,7 @@ export function RuleSetForm({
             </>
           ) : null}
 
-          <FormField label="Notes" className="sm:col-span-2">
+          <FormField label="Notes" className="col-span-full">
             <Textarea
               value={str(d, 'notes')}
               onChange={(e) => {

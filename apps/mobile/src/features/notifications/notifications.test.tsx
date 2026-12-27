@@ -13,12 +13,13 @@ const mockConstants: { expoConfig: { extra: object }; deviceName: string } = {
   expoConfig: { extra: {} },
   deviceName: 'Test phone',
 };
-// Read through getters: jest.mock is hoisted above this file's declarations.
+// Read through getters: jest.mock is hoisted above this file's declarations, and the API client
+// already reads the config while modules load.
 jest.mock('expo-constants', () => ({
   __esModule: true,
   default: {
     get expoConfig() {
-      return mockConstants.expoConfig;
+      return (mockConstants as typeof mockConstants | undefined)?.expoConfig ?? null;
     },
     get deviceName() {
       return mockConstants.deviceName;

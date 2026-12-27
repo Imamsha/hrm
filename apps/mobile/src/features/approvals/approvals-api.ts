@@ -8,13 +8,15 @@ import type {
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/auth-store';
 import { NOTES } from '@/features/notifications/notifications-api';
+import { leaveTypeOf, requestRange } from '@/features/leave/leave-api';
 import { api } from '@/lib/api';
 import { inr } from '@/lib/format';
 
 /** Not in the offline cache: a decision needs a connection, and the list carries team details. */
 export const APPROVALS = ['approvals'] as const;
 
-export type ApprovalKind = 'task' | 'leave' | 'regularization' | 'claim' | 'trip' | 'timesheet';
+export type ApprovalKind =
+  'task' | 'leave' | 'wfh' | 'regularization' | 'claim' | 'trip' | 'timesheet';
 
 /** One item waiting for my decision, from any of the approval sources. */
 export interface PendingApproval {
@@ -31,6 +33,7 @@ export interface PendingApproval {
 const KIND_LABEL: Record<ApprovalKind, string> = {
   task: 'Approval step',
   leave: 'Leave',
+  wfh: 'Work from home',
   regularization: 'Attendance correction',
   claim: 'Expense claim',
   trip: 'Trip',
@@ -40,6 +43,7 @@ export const kindLabel = (k: ApprovalKind) => KIND_LABEL[k];
 
 const PROCESS_LABEL: Record<string, string> = {
   LEAVE_REQUEST: 'Leave request',
+  WFH_REQUEST: 'Work-from-home request',
   EXPENSE_CLAIM: 'Expense claim',
   TRAVEL_REQUEST: 'Trip request',
   TIMESHEET: 'Timesheet',
@@ -69,16 +73,16 @@ export function fromTasks(tasks: ApprovalTaskItem[]): PendingApproval[] {
 
 export function fromInbox(inbox: ApprovalInbox): PendingApproval[] {
   return [
-    ...inbox.leave
+    ...[...inbox.leave, ...inbox.wfh]
       .filter((l) => l.canDecide && l.status === 'PENDING')
       .map<PendingApproval>((l) => ({
-        key: `leave:${l.id}`,
-        kind: 'leave',
-        decidePath: `/leave/requests/${l.id}/decision`,
-        heading: l.leaveType.name,
+        key: `${'leaveType' in l ? 'leave' : 'wfh'}:${l.id}`,
+        kind: 'leaveType' in l ? 'leave' : 'wfh',
+        decidePath: `/${'leaveType' in l ? 'leave' : 'wfh'}/requests/${l.id}/decision`,
+        heading: leaveTypeOf(l)?.name ?? 'Work from home',
         who: l.employee.displayName,
         lines: [
-          l.startDate === l.endDate ? l.startDate : `${l.startDate} to ${l.endDate}`,
+          requestRange(l),
           `${l.days.replace(/\.0+$/, '')} day${Number(l.days) === 1 ? '' : 's'}`,
           ...(l.reason ? [l.reason] : []),
         ],

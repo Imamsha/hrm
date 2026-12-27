@@ -21,6 +21,7 @@ import {
   Input,
   Select,
   Skeleton,
+  Table,
   Tabs,
   TabsContent,
   TabsList,
@@ -96,7 +97,7 @@ function EnrollmentRow({ e }: { e: EnrollmentItem }) {
     <li className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
       <Link
         to={`/learning/courses/${e.course.id}`}
-        className="min-w-0 flex-1 text-primary hover:underline"
+        className="min-w-0 flex-1 basis-48 break-words text-primary hover:underline"
       >
         {e.course.title} <span className="font-mono text-muted-foreground">{e.course.code}</span>
       </Link>
@@ -137,7 +138,7 @@ export function MyLearningPage() {
           {error}
         </Alert>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>My courses</CardTitle>
@@ -168,8 +169,11 @@ export function MyLearningPage() {
             ) : (
               <ul className="divide-y divide-border text-sm" aria-label="Course catalogue">
                 {catalogue.map((c) => (
-                  <li key={c.id} className="flex items-center gap-3 px-4 py-2">
-                    <span className="min-w-0 flex-1">
+                  <li
+                    key={c.id}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2"
+                  >
+                    <span className="min-w-0 flex-1 basis-48 break-words">
                       <Link
                         to={`/learning/courses/${c.id}`}
                         className="text-primary hover:underline"
@@ -531,7 +535,7 @@ function CourseEditor({ onDone }: { onDone: () => void }) {
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Code" required>
             <Input
               value={v.code}
@@ -813,7 +817,7 @@ function AssignForm({ onDone }: { onDone: () => void }) {
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Assign">
             <Select
               value={v.target}
@@ -1039,10 +1043,13 @@ export function LearningAdminPage() {
               <CardContent className="p-0">
                 <ul className="divide-y divide-border text-sm" aria-label="Courses">
                   {courses.data.map((c) => (
-                    <li key={c.id} className="flex items-center gap-3 px-4 py-2">
+                    <li
+                      key={c.id}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2"
+                    >
                       <Link
                         to={`/learning/courses/${c.id}`}
-                        className="min-w-0 flex-1 text-primary hover:underline"
+                        className="min-w-0 flex-1 basis-48 break-words text-primary hover:underline"
                       >
                         {c.title} <span className="font-mono text-muted-foreground">{c.code}</span>
                       </Link>
@@ -1109,7 +1116,7 @@ export function LearningAdminPage() {
             <div className="flex flex-col gap-4">
               <Card>
                 <CardContent className="overflow-x-auto p-0">
-                  <table className="w-full text-sm" aria-label="Skill matrix">
+                  <Table className="text-sm" aria-label="Skill matrix">
                     <thead className="text-left text-muted-foreground">
                       <tr>
                         <th className="px-4 py-2 font-normal">Employee</th>
@@ -1132,7 +1139,7 @@ export function LearningAdminPage() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Table>
                   {!matrix.data.rows.length ? (
                     <p className="p-4 text-sm text-muted-foreground">No skills recorded yet.</p>
                   ) : null}

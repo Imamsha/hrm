@@ -106,6 +106,7 @@ import {
 } from '@/features/time/leave-pages';
 import { MyAttendancePage } from '@/features/time/my-attendance-page';
 import { ShiftsPage, TeamAttendancePage } from '@/features/time/team-pages';
+import { MyWfhPage, WfhRequestsPage } from '@/features/time/wfh-pages';
 import { NotFoundPage, RouteErrorPage } from './error-pages';
 import { AiSettingsPage, AiUsagePage } from '@/features/ai/ai-admin-pages';
 import { AssistantPage } from '@/features/ai/assistant-page';
@@ -207,6 +208,24 @@ export const routes: RouteObject[] = [
                 element: (
                   <RequirePermission permission={PERMISSIONS.LEAVE_SELF_USE}>
                     <MyLeavePage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'me/wfh',
+                handle: crumb('Work from home'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.LEAVE_SELF_USE}>
+                    <MyWfhPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'time/wfh',
+                handle: crumb('Work-from-home requests'),
+                element: (
+                  <RequirePermission permission={PERMISSIONS.LEAVE_REQUEST_READ}>
+                    <WfhRequestsPage />
                   </RequirePermission>
                 ),
               },

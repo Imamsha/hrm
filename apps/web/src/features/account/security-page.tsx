@@ -59,7 +59,7 @@ function ChangePasswordCard() {
           {done ? (
             <Alert tone="success">Password changed. Other devices have been signed out.</Alert>
           ) : null}
-          <FormGrid columns={2}>
+          <FormGrid>
             <FormField
               label="Current password"
               error={form.formState.errors.currentPassword?.message}
@@ -223,7 +223,7 @@ function MfaDisable() {
   return (
     <form noValidate onSubmit={(e) => void onSubmit(e)} className="flex flex-col gap-3">
       {error ? <Alert tone="destructive">{error}</Alert> : null}
-      <FormGrid columns={2}>
+      <FormGrid>
         <FormField label="Password" error={form.formState.errors.password?.message} required>
           <Input type="password" autoComplete="current-password" {...form.register('password')} />
         </FormField>
@@ -331,8 +331,8 @@ function SessionsCard() {
         ) : (
           <ul className="divide-y divide-border">
             {sessions.data.map((s) => (
-              <li key={s.id} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1">
+              <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
+                <div className="min-w-0 flex-1 basis-48 break-words">
                   <p className="font-medium">
                     {describeAgent(s.userAgent)}{' '}
                     {s.current ? <Badge variant="primary">This device</Badge> : null}

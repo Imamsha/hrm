@@ -13,16 +13,18 @@ export function Brand({ collapsed }: { collapsed: boolean }) {
         collapsed && 'justify-center px-0',
       )}
     >
-      <div
-        aria-hidden="true"
-        className="flex size-6 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground"
-      >
-        H
-      </div>
+      {/* The logo's circle is the sidebar green, so a ring keeps its edge visible. */}
+      <img
+        src="/logo.png"
+        alt=""
+        className="size-7 shrink-0 rounded-full ring-1 ring-sidebar-accent-foreground/60"
+      />
       {collapsed ? (
         <span className="sr-only">HRM Platform</span>
       ) : (
-        <span className="text-md font-semibold tracking-tight">HRM Platform</span>
+        <span className="text-md font-semibold tracking-tight text-sidebar-foreground">
+          HRM Platform
+        </span>
       )}
     </div>
   );
@@ -47,7 +49,10 @@ export function SidebarNav({
     }))
     .filter((section) => section.items.length > 0);
   return (
-    <nav aria-label="Main" className="flex-1 overflow-y-auto px-2 py-2">
+    <nav
+      aria-label="Main"
+      className="flex-1 [scrollbar-width:none] overflow-y-auto px-2 py-2 [&::-webkit-scrollbar]:hidden"
+    >
       {sections.map((section) => (
         <div key={section.label} className="mb-3">
           {collapsed ? (
@@ -106,7 +111,7 @@ export function Sidebar() {
     <aside
       data-collapsed={collapsed}
       className={cn(
-        'hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 md:flex',
+        'hidden shrink-0 flex-col border-r [--ring:var(--sidebar-accent-foreground)] border-sidebar-border bg-sidebar transition-[width] duration-200 md:flex',
         collapsed ? 'w-14' : 'w-60',
       )}
     >

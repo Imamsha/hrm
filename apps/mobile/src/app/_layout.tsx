@@ -147,6 +147,7 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="scan" options={{ title: 'Scan kiosk QR' }} />
               <Stack.Screen name="leave/new" options={{ title: 'Apply for leave' }} />
+              <Stack.Screen name="wfh/new" options={{ title: 'Work from home' }} />
               <Stack.Screen name="payslips/[id]" options={{ title: 'Payslip' }} />
               <Stack.Screen name="expenses/index" options={{ title: 'Expenses' }} />
               <Stack.Screen name="expenses/new" options={{ title: 'New claim' }} />

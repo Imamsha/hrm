@@ -213,7 +213,7 @@ function ResultRow({ r }: { r: PayrollResultItem }) {
         }}
       >
         {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-        <span className="min-w-0 flex-1 font-medium">
+        <span className="min-w-0 flex-1 basis-48 break-words font-medium">
           {r.employee.displayName}{' '}
           <span className="text-muted-foreground">{r.employee.employeeNumber}</span>
         </span>
@@ -228,7 +228,7 @@ function ResultRow({ r }: { r: PayrollResultItem }) {
         ) : null}
       </button>
       {open ? (
-        <div className="grid gap-3 bg-muted/40 px-10 py-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 bg-muted/40 px-10 py-3 md:grid-cols-2">
           {r.problems.length ? (
             <ul className="md:col-span-2" aria-label={`Problems for ${r.employee.displayName}`}>
               {r.problems.map((p) => (
@@ -428,7 +428,7 @@ export function PayrollRunPage() {
           </Card>
         ))}
       </div>
-      <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_22rem]">
         <Card>
           <CardHeader>
             <CardTitle>Employees</CardTitle>
@@ -481,8 +481,11 @@ export function PayrollRunPage() {
             ) : (
               <ul className="divide-y divide-border text-sm" aria-label="Adjustments">
                 {adjustments.data.map((a) => (
-                  <li key={a.id} className="flex items-center gap-2 px-4 py-2">
-                    <span className="min-w-0 flex-1">
+                  <li
+                    key={a.id}
+                    className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-2"
+                  >
+                    <span className="min-w-0 flex-1 basis-48 break-words">
                       {a.employee.displayName} · {a.name}
                     </span>
                     <span className={a.category === 'DEDUCTION' ? 'text-destructive' : ''}>

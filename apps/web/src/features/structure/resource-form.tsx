@@ -166,7 +166,7 @@ export function ResourceForm({
               },
             })
           : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           {visible.map((f, i) => {
             const locked = editing && f.createOnly;
             const error = errorOf(f.name);
@@ -174,7 +174,7 @@ export function ResourceForm({
               f.section && f.section !== visible[i - 1]?.section ? (
                 <h3
                   key={`section-${f.section}`}
-                  className="border-b border-border pt-1 pb-1 text-sm font-semibold text-muted-foreground uppercase sm:col-span-2"
+                  className="border-b border-border pt-1 pb-1 text-sm font-semibold text-muted-foreground uppercase col-span-full"
                 >
                   {f.section}
                 </h3>
@@ -201,7 +201,7 @@ export function ResourceForm({
                 error={error}
                 description={f.description}
                 required={f.required ?? false}
-                className={f.wide || f.kind === 'textarea' ? 'sm:col-span-2' : undefined}
+                className={f.wide || f.kind === 'textarea' ? 'col-span-full' : undefined}
               >
                 {f.kind === 'ref' ? (
                   <RefSelect

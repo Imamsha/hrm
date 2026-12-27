@@ -14,6 +14,9 @@ export interface QueuedPunch {
   capturedAt: string;
   latitude?: string;
   longitude?: string;
+  /** Metres, and when the phone measured the position. */
+  accuracy?: number;
+  locatedAt?: string;
 }
 
 export interface RejectedPunch {

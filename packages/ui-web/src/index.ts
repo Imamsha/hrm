@@ -9,6 +9,8 @@ export * from './components/form.js';
 export * from './components/input.js';
 export * from './components/label.js';
 export * from './components/overlays.js';
+export * from './components/table.js';
 export * from './components/tabs.js';
 export * from './lib/cn.js';
+export * from './lib/truncation.js';
 export type { PaginationState, RowSelectionState, SortingState } from '@tanstack/react-table';

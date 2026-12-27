@@ -1,4 +1,3 @@
-import type { LeaveRequestItem } from '@hrm/shared-types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -7,19 +6,40 @@ import { Button, Card, StatusPill, Text } from '@/components/primitives';
 import { Banner, QueryState, Screen } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { useOnline } from '@/lib/offline';
-import { days, LEAVE, STATUS_LABEL, useLeaveBalances, useLeaveRequests } from './leave-api';
+import {
+  days,
+  LEAVE,
+  leaveTypeOf,
+  requestRange,
+  STATUS_LABEL,
+  type TimeOffKind,
+  type TimeOffRequest,
+  useLeaveBalances,
+  useTimeOffRequests,
+} from './leave-api';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-function RequestCard({ r, onChanged }: { r: LeaveRequestItem; onChanged: () => void }) {
+function RequestCard({
+  kind,
+  r,
+  onChanged,
+}: {
+  kind: TimeOffKind;
+  r: TimeOffRequest;
+  onChanged: () => void;
+}) {
+  const router = useRouter();
   const online = useOnline();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancellable = r.status === 'PENDING' || (r.status === 'APPROVED' && r.startDate > today());
   return (
     <Card>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-        <Text variant="label">{r.leaveType.name}</Text>
+      <View
+        style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}
+      >
+        <Text variant="label">{leaveTypeOf(r)?.name ?? 'Work from home'}</Text>
         <StatusPill
           tone={
             r.status === 'APPROVED'
@@ -32,10 +52,29 @@ function RequestCard({ r, onChanged }: { r: LeaveRequestItem; onChanged: () => v
         />
       </View>
       <Text muted>
-        {r.startDate === r.endDate ? r.startDate : `${r.startDate} → ${r.endDate}`} · {days(r.days)}
+        {requestRange(r)} · {days(r.days)}
       </Text>
+      {r.status === 'PENDING' ? <Text muted>With {r.approver?.displayName ?? 'HR'}</Text> : null}
+      {r.decidedBy ? (
+        <Text muted>
+          {STATUS_LABEL[r.status]} by {r.decidedBy}
+        </Text>
+      ) : null}
       {r.decisionNote ? <Text muted>Note: {r.decisionNote}</Text> : null}
       {error ? <Banner tone="destructive">{error}</Banner> : null}
+      {r.status === 'PENDING' ? (
+        <Button
+          label="Change request"
+          variant="outline"
+          disabled={!online || busy}
+          onPress={() => {
+            router.push({
+              pathname: kind === 'leave' ? '/leave/new' : '/wfh/new',
+              params: { edit: r.id },
+            });
+          }}
+        />
+      ) : null}
       {cancellable ? (
         <Button
           label="Cancel request"
@@ -46,7 +85,7 @@ function RequestCard({ r, onChanged }: { r: LeaveRequestItem; onChanged: () => v
             setBusy(true);
             setError(null);
             void api
-              .post(`/leave/requests/${r.id}/cancel`)
+              .post(`/${kind}/requests/${r.id}/cancel`)
               .then(onChanged)
               .catch((e: unknown) => {
                 setError(errorMessage(e));
@@ -61,13 +100,46 @@ function RequestCard({ r, onChanged }: { r: LeaveRequestItem; onChanged: () => v
   );
 }
 
-/** Leave balances and requests; apply from the phone. */
+function RequestSection({
+  kind,
+  title,
+  empty,
+  query,
+  onChanged,
+}: {
+  kind: TimeOffKind;
+  title: string;
+  empty: string;
+  query: ReturnType<typeof useTimeOffRequests>;
+  onChanged: () => void;
+}) {
+  return (
+    <>
+      <Text variant="heading" accessibilityRole="header">
+        {title}
+      </Text>
+      <QueryState
+        pending={query.isPending && query.fetchStatus !== 'paused'}
+        error={query.error && !query.data ? errorMessage(query.error) : null}
+        errorTitle="Could not load your requests"
+        onRetry={() => void query.refetch()}
+      />
+      {query.data?.length === 0 ? <Text muted>{empty}</Text> : null}
+      {query.data?.map((r) => (
+        <RequestCard key={r.id} kind={kind} r={r} onChanged={onChanged} />
+      ))}
+    </>
+  );
+}
+
+/** Leave balances, leave and work-from-home requests; apply from the phone. */
 export function LeaveScreen() {
   const router = useRouter();
   const online = useOnline();
   const queryClient = useQueryClient();
   const balances = useLeaveBalances();
-  const requests = useLeaveRequests();
+  const requests = useTimeOffRequests('leave');
+  const wfh = useTimeOffRequests('wfh');
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: LEAVE });
   };
@@ -82,6 +154,14 @@ export function LeaveScreen() {
         disabled={!online}
         onPress={() => {
           router.push('/leave/new');
+        }}
+      />
+      <Button
+        label="Request work from home"
+        variant="outline"
+        disabled={!online}
+        onPress={() => {
+          router.push('/wfh/new');
         }}
       />
       <QueryState
@@ -120,11 +200,20 @@ export function LeaveScreen() {
           <Text muted>No leave types are set up for you yet.</Text>
         )
       ) : null}
-      <Text variant="heading">Requests</Text>
-      {requests.data?.length === 0 ? <Text muted>No leave requests yet.</Text> : null}
-      {requests.data?.map((r) => (
-        <RequestCard key={r.id} r={r} onChanged={refresh} />
-      ))}
+      <RequestSection
+        kind="leave"
+        title="Leave requests"
+        empty="No leave requests yet."
+        query={requests}
+        onChanged={refresh}
+      />
+      <RequestSection
+        kind="wfh"
+        title="Work-from-home requests"
+        empty="No work-from-home requests yet."
+        query={wfh}
+        onChanged={refresh}
+      />
     </Screen>
   );
 }

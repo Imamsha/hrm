@@ -319,7 +319,7 @@ function ComponentForm({
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Code" required>
             <Input
               value={v.code}
@@ -458,7 +458,7 @@ function StructureForm({
           structure to change the split.
         </Alert>
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Name" required>
             <Input
               value={name}
@@ -478,7 +478,10 @@ function StructureForm({
           </label>
         </FormGrid>
         {lines.map((l, i) => (
-          <div key={i} className="grid grid-cols-[1fr_11rem_7rem_9rem_auto] items-center gap-2">
+          <div
+            key={i}
+            className="grid grid-cols-1 items-center gap-2 border-b border-border pb-3 md:grid-cols-2 lg:border-0 lg:pb-0 lg:grid-cols-[1fr_11rem_7rem_9rem_auto]"
+          >
             <Select
               aria-label={`Line ${String(i + 1)} component`}
               value={l.componentId}
@@ -612,7 +615,7 @@ function SettingsForm() {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Payable days are counted as" required>
             <Select
               value={String(cur.payableDaysMethod)}
@@ -836,7 +839,7 @@ export function SalarySetupPage() {
               description="Create components first, then a structure that splits CTC into them."
             />
           ) : (
-            <div className="grid gap-3 md:grid-cols-2" aria-label="Salary structures">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-label="Salary structures">
               {structures.data.map((s) => (
                 <Card key={s.id}>
                   <CardHeader>

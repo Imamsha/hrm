@@ -350,9 +350,16 @@ describe('attendance', () => {
       manager.token,
     );
     expect(tampered.status).toBe(400);
-    const qr = await client.post(
+    // Repeating without a direction would flip to OUT: it is refused as a repeat.
+    const repeat = await client.post(
       '/me/attendance/punches',
       { qrToken: kiosk.body.data.token },
+      manager.token,
+    );
+    expect(repeat.status).toBe(409);
+    const qr = await client.post(
+      '/me/attendance/punches',
+      { qrToken: kiosk.body.data.token, direction: 'OUT' },
       manager.token,
     );
     expect(qr.status).toBe(201);
@@ -644,7 +651,8 @@ describe('leave', () => {
       },
       worker.token,
     );
-    expect(overlap.status).toBe(400);
+    expect(overlap.status).toBe(409);
+    expect(overlap.body.error.details[0].code).toBe('LEAVE_CONFLICT');
     // Two halves of one day do not overlap.
     expect(
       (

@@ -20,7 +20,7 @@ export function sqlState(err: unknown): string | undefined {
 }
 
 /** Message raised by our integrity triggers (RAISE EXCEPTION ...), if present. */
-function triggerMessage(err: unknown): string | undefined {
+export function triggerMessage(err: unknown): string | undefined {
   if (!(err instanceof Error)) return undefined;
   const match = /Message: `([^`]+)`/.exec(err.message);
   return match?.[1];

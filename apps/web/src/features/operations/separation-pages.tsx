@@ -86,14 +86,14 @@ export function MyResignationPage() {
           {error}
         </Alert>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4">
         {!pending ? (
           <Card>
             <CardHeader>
               <CardTitle>Submit a resignation</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
-              <FormGrid columns={2}>
+              <FormGrid>
                 <FormField label="Main reason" required>
                   <Select
                     value={v.reasonCategory}
@@ -218,7 +218,7 @@ function Approvals({ all }: { all: boolean }) {
           <ul className="divide-y divide-border text-sm" aria-label="Resignations">
             {list.data.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-48 break-words">
                   <strong>{r.employee.displayName}</strong> · {label(r.reasonCategory)} · requested{' '}
                   {r.requestedLastDay}
                   {r.noticeLastDay ? (
@@ -367,7 +367,7 @@ function Cases({ manage }: { manage: boolean }) {
               {cases.data.map((c) => (
                 <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
                   <Link
-                    className="min-w-0 flex-1 text-primary hover:underline"
+                    className="min-w-0 flex-1 basis-48 break-words text-primary hover:underline"
                     to={`/separation/cases/${c.id}`}
                   >
                     {c.employee.displayName}
@@ -392,17 +392,17 @@ function Cases({ manage }: { manage: boolean }) {
           />
           <DialogBody className="flex flex-col gap-3">
             {error ? <Alert tone="destructive">{error}</Alert> : null}
-            <FormField label="Employee" required>
-              <Select
-                value={v.employeeId}
-                placeholder="Select…"
-                options={employees.data ?? []}
-                onChange={(e) => {
-                  setV({ ...v, employeeId: e.target.value });
-                }}
-              />
-            </FormField>
-            <FormGrid columns={2}>
+            <FormGrid>
+              <FormField label="Employee" required>
+                <Select
+                  value={v.employeeId}
+                  placeholder="Select…"
+                  options={employees.data ?? []}
+                  onChange={(e) => {
+                    setV({ ...v, employeeId: e.target.value });
+                  }}
+                />
+              </FormField>
               <FormField label="Type" required>
                 <Select
                   value={v.separationType}
@@ -485,7 +485,10 @@ function Analytics() {
         </FormField>
       </div>
       {a.data ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Exit analytics">
+        <div
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+          aria-label="Exit analytics"
+        >
           <Card>
             <CardContent className="py-4">
               <p className="text-sm text-muted-foreground">Separations</p>
@@ -552,7 +555,7 @@ function Settings() {
     }));
   const qs = questions ?? settings.data.exitQuestions;
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       {error ? <Alert tone="destructive">{error}</Alert> : null}
       <Card>
         <CardHeader>
@@ -900,7 +903,7 @@ export function SeparationCasePage() {
           Completing closes employment and suspends the login.
         </Alert>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_22rem]">
         <div className="flex flex-col gap-4">
           <Card>
             <CardHeader>
@@ -910,7 +913,7 @@ export function SeparationCasePage() {
               <ul className="divide-y divide-border text-sm" aria-label="Clearance items">
                 {s.items.map((i) => (
                   <li key={i.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-1 basis-48 break-words">
                       {i.title}
                       <span className="block text-xs text-muted-foreground">
                         {i.owner}

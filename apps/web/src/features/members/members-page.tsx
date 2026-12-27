@@ -56,7 +56,7 @@ function PendingInvitations() {
         <ul className="divide-y divide-border">
           {invitations.data.map((inv) => (
             <li key={inv.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-48 break-words">
                 <p className="truncate font-medium">{inv.fullName ?? inv.email}</p>
                 <p className="truncate text-sm text-muted-foreground">
                   {inv.email} · expires {new Date(inv.expiresAt).toLocaleDateString()}

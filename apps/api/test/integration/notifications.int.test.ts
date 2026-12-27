@@ -1,8 +1,11 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { getQueueToken } from '@nestjs/bullmq';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Queue } from 'bullmq';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { NOTIFICATIONS_QUEUE } from '../../src/modules/notifications/notifications.service.js';
 import { PushDeliveryService } from '../../src/modules/notifications/push-delivery.service.js';
 import { testEnv } from './env.js';
 import {
@@ -278,8 +281,17 @@ describe('notification inbox', () => {
     );
     const read = await client.post(`/me/notifications/${first.id}/read`, {}, manager.token);
     expect(read.body.data.readAt).not.toBeNull();
-    const count = await client.get('/me/notifications/unread-count', manager.token);
-    expect(count.body.data.unread).toBe(1);
+    // Both requests are decided, so neither still counts as waiting for the manager.
+    const unread = async () =>
+      (await client.get('/me/notifications/unread-count', manager.token)).body.data
+        .unread as number;
+    expect(await unread()).toBe(0);
+    await sql(
+      `INSERT INTO notifications (id, organization_id, membership_id, category, type, title)
+       VALUES (gen_random_uuid(), $1, $2, 'TASKS', 'survey.published', 'A new survey is open for you')`,
+      [owner.organizationId, manager.membershipId],
+    );
+    expect(await unread()).toBe(1);
     const allRead = await client.post('/me/notifications/read-all', {}, manager.token);
     expect(allRead.body.data.updated).toBe(1);
     expect((await inbox(manager.token)).unread).toBe(0);
@@ -292,7 +304,7 @@ describe('notification inbox', () => {
 describe('preferences and devices', () => {
   it('switches push per category; everything stays in the inbox', async () => {
     const def = await client.get('/me/notification-preferences', worker.token);
-    expect(def.body.data).toHaveLength(5);
+    expect(def.body.data).toHaveLength(6);
     expect(def.body.data.every((p: { pushEnabled: boolean }) => p.pushEnabled)).toBe(true);
     const put = await client.put(
       '/me/notification-preferences',
@@ -417,6 +429,14 @@ describe('push delivery', () => {
   });
 
   it('retries while the push service is down, then gives up after three attempts', async () => {
+    // The previous test's own delayed job would count as an extra attempt here.
+    const queue = app.get<Queue>(getQueueToken(NOTIFICATIONS_QUEUE), { strict: false });
+    await vi.waitFor(
+      async () => {
+        expect(await queue.getJob(`push-${owner.organizationId}`)).toBeUndefined();
+      },
+      { timeout: 10_000, interval: 100 },
+    );
     await sql(
       `INSERT INTO notifications (id, organization_id, membership_id, category, type, title)
        VALUES (gen_random_uuid(), $1, $2, 'APPROVALS', 'approval.requested', 'Timesheet waiting for your approval')`,

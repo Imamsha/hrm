@@ -215,7 +215,10 @@ export function AnalyticsPage() {
           {d.scoped ? (
             <Alert tone="info">Figures cover only the people within your access.</Alert>
           ) : null}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" aria-label="Key figures">
+          <div
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
+            aria-label="Key figures"
+          >
             {d.tiles.map((t) => (
               <Card key={t.key}>
                 <CardContent className="flex flex-col gap-1 p-4">
@@ -228,7 +231,7 @@ export function AnalyticsPage() {
               </Card>
             ))}
           </div>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {d.charts.map((c) => (
               <ChartView
                 key={c.key}

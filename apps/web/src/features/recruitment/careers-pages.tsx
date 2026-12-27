@@ -208,7 +208,7 @@ export function CareerJobPage() {
           ) : (
             <>
               {error ? <Alert tone="destructive">{error}</Alert> : null}
-              <FormGrid columns={2}>
+              <FormGrid>
                 <FormField label="First name" required>
                   <Input
                     value={fields.firstName}
@@ -256,7 +256,7 @@ export function CareerJobPage() {
                     }}
                   />
                 </FormField>
-                <FormField label="Cover letter" className="sm:col-span-2">
+                <FormField label="Cover letter" className="col-span-full">
                   <Textarea value={fields.coverLetter} onChange={set('coverLetter')} />
                 </FormField>
               </FormGrid>

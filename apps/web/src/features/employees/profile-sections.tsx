@@ -85,7 +85,7 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return (
     <div className="min-w-0">
       <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="truncate">{children ?? '—'}</dd>
+      <dd className="break-words">{children ?? '—'}</dd>
     </div>
   );
 }
@@ -108,7 +108,7 @@ export function JobHistory({ profile }: { profile: ProfileBase }) {
       <CardContent className="p-0">
         <ol className="divide-y divide-border" aria-label="Employment history">
           {history.data.map((r: EmploymentRecordItem) => (
-            <li key={r.id} className="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
+            <li key={r.id} className="grid grid-cols-1 gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
               <div>
                 <p className="font-medium">{CHANGE_TYPE_LABEL[r.changeType]}</p>
                 <p className="text-sm text-muted-foreground tabular-nums">
@@ -202,11 +202,14 @@ export function CollectionSection({
             {items.data.map((item) => {
               const s: Summary = def.summary(item as never);
               return (
-                <li key={item.id} className="flex items-center gap-3 px-4 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{s.primary}</p>
+                <li
+                  key={item.id}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5"
+                >
+                  <div className="min-w-0 flex-1 basis-48 break-words">
+                    <p className="break-words font-medium">{s.primary}</p>
                     {s.secondary ? (
-                      <p className="truncate text-sm text-muted-foreground">{s.secondary}</p>
+                      <p className="break-words text-sm text-muted-foreground">{s.secondary}</p>
                     ) : null}
                   </div>
                   {s.badge ? <Badge variant="outline">{s.badge}</Badge> : null}
@@ -358,7 +361,7 @@ export function BankAndTax({ profile, employee, openForm, confirm }: SectionProp
             <ul className="divide-y divide-border" aria-label="Bank accounts">
               {accounts.data.map((a: BankAccountItem) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-48 break-words">
                     <p className="font-medium">
                       {a.bankName} · <span className="font-mono">{a.accountNumberMasked}</span>
                     </p>
@@ -541,7 +544,7 @@ function UploadForm({ base, onDone }: { base: string; onDone: () => void }) {
   return (
     <div className="flex flex-col gap-3 border-b border-border p-4">
       {error ? <Alert tone="destructive">{error}</Alert> : null}
-      <FormGrid columns={3}>
+      <FormGrid>
         <FormField label="File" required>
           <Input
             type="file"
@@ -625,9 +628,9 @@ export function Documents({ profile, employee, confirm }: SectionProps) {
             {docs.data.map((d: EmployeeDocumentItem) => (
               <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                 <FileText className="size-4 text-muted-foreground" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{d.title}</p>
-                  <p className="truncate text-sm text-muted-foreground">
+                <div className="min-w-0 flex-1 basis-48 break-words">
+                  <p className="break-words font-medium">{d.title}</p>
+                  <p className="break-words text-sm text-muted-foreground">
                     {DOCUMENT_CATEGORY_LABEL[d.category]} · {d.fileName} ·{' '}
                     {Math.ceil(d.sizeBytes / 1024)} KB ·{' '}
                     {new Date(d.uploadedAt).toLocaleDateString()}
@@ -691,8 +694,8 @@ export function Team({ profile }: { profile: ProfileBase }) {
         ) : (
           <ul className="divide-y divide-border" aria-label="Direct reports">
             {reports.data.map((r) => (
-              <li key={r.id} className="flex items-center gap-3 px-4 py-2.5">
-                <div className="min-w-0 flex-1">
+              <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
+                <div className="min-w-0 flex-1 basis-48 break-words">
                   {profile.self ? (
                     <p className="font-medium">{r.displayName}</p>
                   ) : (

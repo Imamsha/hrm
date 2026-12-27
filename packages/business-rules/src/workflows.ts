@@ -5,9 +5,15 @@
 import { type DecimalInput, toDecimal } from './money.js';
 
 export type WorkflowProcess =
-  'LEAVE_REQUEST' | 'EXPENSE_CLAIM' | 'TRAVEL_REQUEST' | 'TIMESHEET' | 'RESIGNATION';
+  | 'LEAVE_REQUEST'
+  | 'WFH_REQUEST'
+  | 'EXPENSE_CLAIM'
+  | 'TRAVEL_REQUEST'
+  | 'TIMESHEET'
+  | 'RESIGNATION';
 export const WORKFLOW_PROCESSES: readonly WorkflowProcess[] = [
   'LEAVE_REQUEST',
+  'WFH_REQUEST',
   'EXPENSE_CLAIM',
   'TRAVEL_REQUEST',
   'TIMESHEET',
@@ -16,6 +22,7 @@ export const WORKFLOW_PROCESSES: readonly WorkflowProcess[] = [
 /** What the threshold of each process is measured in. */
 export const PROCESS_MEASURE: Record<WorkflowProcess, string> = {
   LEAVE_REQUEST: 'days',
+  WFH_REQUEST: 'days',
   EXPENSE_CLAIM: 'amount',
   TRAVEL_REQUEST: 'estimated cost',
   TIMESHEET: 'hours',

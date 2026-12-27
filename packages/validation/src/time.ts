@@ -143,12 +143,22 @@ export const punchSchema = z
     qrToken: z.string().min(10).max(2000).optional(),
     latitude: coordinate(90),
     longitude: coordinate(180),
+    /** Accuracy radius reported by the device, in metres. */
+    accuracy: z.coerce.number().min(0).max(100_000).optional(),
+    /** When the device measured the position. */
+    locatedAt: z.iso.datetime({ offset: true }).optional(),
     /** Idempotency key: a retried punch with the same id is recorded once. */
     clientPunchId: z.uuid().optional(),
     /** Device time of a punch captured offline (mobile only, with an explicit direction). */
     capturedAt: z.iso.datetime({ offset: true }).optional(),
   })
   .superRefine((v, ctx) => {
+    if ((v.latitude === undefined) !== (v.longitude === undefined))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['latitude'],
+        message: 'Send both latitude and longitude',
+      });
     if (v.capturedAt === undefined) return;
     if (v.source !== 'MOBILE')
       ctx.addIssue({
@@ -231,6 +241,20 @@ export const timeSettingsSchema = z.object({
   geolocationRequired: z.boolean(),
   qrRotationSeconds: z.coerce.number().int().min(15).max(300),
   offlinePunchMaxHours: z.coerce.number().int().min(0).max(72).default(12),
+  // Omitted fields keep their stored value.
+  geofenceEnabled: z.boolean().optional(),
+  geofenceRadiusMeters: z.coerce.number().int().min(25).max(10_000).optional(),
+  locationMaxAccuracyMeters: z.coerce.number().int().min(5).max(5_000).optional(),
+  locationMaxAgeSeconds: z.coerce.number().int().min(10).max(3_600).optional(),
+  wfhEnabled: z.boolean().optional(),
+  remindersEnabled: z.boolean().optional(),
+  reminderEmailEnabled: z.boolean().optional(),
+  reminderHour: z.coerce.number().int().min(0).max(20).optional(),
+  approvalReminderHours: z.coerce.number().int().min(1).max(336).optional(),
+  approvalReminderMax: z.coerce.number().int().min(1).max(30).optional(),
+  upcomingReminderDays: z.coerce.number().int().min(0).max(14).optional(),
+  attendanceRemindersEnabled: z.boolean().optional(),
+  missedPunchAfterMinutes: z.coerce.number().int().min(5).max(480).optional(),
 });
 
 // ------------------------------------------------------------------------------ leave
@@ -276,6 +300,18 @@ export const updateLeaveTypeSchema = leaveTypeFields
 
 const session = z.enum(['FULL', 'FIRST_HALF', 'SECOND_HALF']);
 
+type Session = z.output<typeof session>;
+/** A single day has one session, whichever of the two fields the client filled in. */
+const oneDaySession = <
+  T extends { startDate: string; endDate: string; startSession: Session; endSession: Session },
+>(
+  v: T,
+): T => {
+  if (v.startDate !== v.endDate) return v;
+  const only = v.startSession === 'FULL' ? v.endSession : v.startSession;
+  return { ...v, startSession: only, endSession: only };
+};
+
 export const leaveRequestSchema = z
   .object({
     leaveTypeId: z.uuid('Select a leave type'),
@@ -284,6 +320,8 @@ export const leaveRequestSchema = z
     startSession: session.default('FULL'),
     endSession: session.default('FULL'),
     reason: nullableText(1000),
+    /** Idempotency key: a retried submission is recorded once. */
+    clientRequestId: z.uuid().optional(),
   })
   .superRefine((v, ctx) => {
     for (const message of validateLeaveSessions(
@@ -304,8 +342,44 @@ export const leaveRequestSchema = z
         message: 'A leave cannot exceed one year',
         path: ['endDate'],
       });
-  });
+  })
+  .transform(oneDaySession);
 export type LeaveRequestInput = z.input<typeof leaveRequestSchema>;
+
+/** Work from home: a period like leave, without a type or balance (ADR-025). */
+export const wfhRequestSchema = z
+  .object({
+    startDate: isoDateSchema,
+    endDate: isoDateSchema,
+    startSession: session.default('FULL'),
+    endSession: session.default('FULL'),
+    reason: nullableText(1000),
+    clientRequestId: z.uuid().optional(),
+  })
+  .superRefine((v, ctx) => {
+    for (const message of validateLeaveSessions(
+      v.startDate,
+      v.endDate,
+      v.startSession,
+      v.endSession,
+      true,
+    ))
+      ctx.addIssue({
+        code: 'custom',
+        message: message
+          .replace('multi-day leave', 'multi-day request')
+          .replace('half leave', 'half request'),
+        path: [message.includes('end date') ? 'endDate' : 'startSession'],
+      });
+    if (Date.parse(v.endDate) - Date.parse(v.startDate) > 92 * 86_400_000)
+      ctx.addIssue({
+        code: 'custom',
+        message: 'A work-from-home request cannot exceed 93 days',
+        path: ['endDate'],
+      });
+  })
+  .transform(oneDaySession);
+export type WfhRequestInput = z.input<typeof wfhRequestSchema>;
 
 /** HR applying on behalf of an employee. */
 export const leaveRequestForSchema = z.object({ employeeId: z.uuid() });
@@ -317,6 +391,8 @@ export const leaveRequestQuerySchema = listQuerySchema.extend({
   from: isoDateSchema.optional(),
   to: isoDateSchema.optional(),
 });
+
+export const wfhRequestQuerySchema = leaveRequestQuerySchema.omit({ leaveTypeId: true });
 
 export const balanceQuerySchema = z.object({
   year: z.coerce.number().int().min(2000).max(2200).optional(),

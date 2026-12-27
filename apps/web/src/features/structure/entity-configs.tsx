@@ -239,6 +239,16 @@ export const legalEntityConfig: EntityConfig<LegalEntityItem> = {
   title: (e) => `${e.legalName} (${e.code})`,
 };
 
+const ATTENDANCE_METHODS = ['WEB', 'MOBILE', 'QR'] as const;
+/** An empty list means every method the organization allows. */
+const methodValues = (methods: LocationItem['attendanceMethods']): FormValues =>
+  Object.fromEntries(
+    ATTENDANCE_METHODS.map((m) => [
+      `attendance${m}`,
+      String(!methods.length || methods.includes(m)),
+    ]),
+  );
+
 export const locationConfig: EntityConfig<LocationItem> = {
   path: '/locations',
   singular: 'location',
@@ -280,7 +290,40 @@ export const locationConfig: EntityConfig<LocationItem> = {
       description: 'Optional, decimal degrees.',
     },
     { name: 'longitude', label: 'Longitude', placeholder: '77.594566' },
+    {
+      name: 'attendanceRadiusMeters',
+      label: 'Office radius (metres)',
+      kind: 'number',
+      section: 'Attendance',
+      placeholder: 'Organization default',
+      description: 'How far from the coordinates people may clock in, when location is enforced.',
+    },
+    {
+      name: 'attendanceWEB',
+      label: 'Clock in from the web',
+      kind: 'checkbox',
+      section: 'Attendance',
+    },
+    {
+      name: 'attendanceMOBILE',
+      label: 'Clock in from the mobile app',
+      kind: 'checkbox',
+      section: 'Attendance',
+    },
+    {
+      name: 'attendanceQR',
+      label: 'Clock in with the kiosk QR',
+      kind: 'checkbox',
+      section: 'Attendance',
+    },
   ],
+  transform: ({ attendanceWEB, attendanceMOBILE, attendanceQR, ...body }) => {
+    const chosen = ATTENDANCE_METHODS.filter(
+      (m) => ({ WEB: attendanceWEB, MOBILE: attendanceMOBILE, QR: attendanceQR })[m] === true,
+    );
+    // All (or none) selected = no restriction of its own.
+    return { ...body, attendanceMethods: chosen.length === 3 ? [] : chosen };
+  },
   createSchema: createLocationSchema,
   updateSchema: updateLocationSchema,
   emptyValues: {
@@ -295,6 +338,8 @@ export const locationConfig: EntityConfig<LocationItem> = {
     timezone: 'Asia/Kolkata',
     latitude: '',
     longitude: '',
+    attendanceRadiusMeters: '',
+    ...methodValues([]),
   },
   toValues: (l) => ({
     code: l.code,
@@ -308,6 +353,8 @@ export const locationConfig: EntityConfig<LocationItem> = {
     timezone: dash(l.timezone),
     latitude: dash(l.latitude),
     longitude: dash(l.longitude),
+    attendanceRadiusMeters: l.attendanceRadiusMeters ? String(l.attendanceRadiusMeters) : '',
+    ...methodValues(l.attendanceMethods),
     status: l.status,
   }),
   title: (l) => `${l.name} (${l.code})`,

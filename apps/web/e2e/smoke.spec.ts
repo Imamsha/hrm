@@ -196,7 +196,7 @@ test('clock in and see a leave balance as a linked employee', async ({ page, isM
   await page.goto('/me/attendance');
   await page.getByRole('button', { name: /Clock in/ }).click();
   await expect(page.getByRole('button', { name: /Clock out/ })).toBeVisible();
-  await expect(page.getByRole('list', { name: "Today's punches" }).getByText(/^IN /)).toBeVisible();
+  await expect(page.getByRole('list', { name: "Today's punches" }).getByText(/^In /)).toBeVisible();
 
   await page.goto('/time/policies');
   await page.getByRole('button', { name: /New leave type/ }).click();

@@ -9,6 +9,7 @@ export function NotFoundPage() {
       <EmptyState
         icon={<Compass />}
         title="Page not found"
+        titleAs="h1"
         description="The page you are looking for does not exist or has moved."
         action={
           <Button asChild variant="outline" size="sm">
@@ -30,6 +31,7 @@ export function RouteErrorPage() {
     <Page>
       <ErrorState
         title="This page failed to load"
+        titleAs="h1"
         description={description}
         onRetry={() => {
           window.location.reload();

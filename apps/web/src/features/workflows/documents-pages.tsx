@@ -89,35 +89,37 @@ function TemplateEditor({
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        {!template ? (
-          <FormGrid columns={2}>
-            <FormField label="Name" required>
-              <Input
-                value={v.name}
-                onChange={(e) => {
-                  setV({ ...v, name: e.target.value });
-                }}
-              />
-            </FormField>
-            <FormField label="Category" required>
-              <Select
-                value={v.category}
-                options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL[c] ?? c }))}
-                onChange={(e) => {
-                  setV({ ...v, category: e.target.value as TemplateCategoryValue });
-                }}
-              />
-            </FormField>
-          </FormGrid>
-        ) : null}
-        <FormField label="Title" required>
-          <Input
-            value={v.title}
-            onChange={(e) => {
-              setV({ ...v, title: e.target.value });
-            }}
-          />
-        </FormField>
+        <FormGrid>
+          {!template ? (
+            <>
+              <FormField label="Name" required>
+                <Input
+                  value={v.name}
+                  onChange={(e) => {
+                    setV({ ...v, name: e.target.value });
+                  }}
+                />
+              </FormField>
+              <FormField label="Category" required>
+                <Select
+                  value={v.category}
+                  options={CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL[c] ?? c }))}
+                  onChange={(e) => {
+                    setV({ ...v, category: e.target.value as TemplateCategoryValue });
+                  }}
+                />
+              </FormField>
+            </>
+          ) : null}
+          <FormField label="Title" required>
+            <Input
+              value={v.title}
+              onChange={(e) => {
+                setV({ ...v, title: e.target.value });
+              }}
+            />
+          </FormField>
+        </FormGrid>
         <FormField
           label="Text"
           required
@@ -255,7 +257,7 @@ export function TemplatesPage() {
             <ul className="divide-y divide-border text-sm" aria-label="Templates">
               {templates.data.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 basis-48 break-words">
                     <strong>{t.name}</strong>{' '}
                     <span className="text-muted-foreground">
                       · {CATEGORY_LABEL[t.category]} · v{t.version}
@@ -344,67 +346,69 @@ function GenerateDialog({ onDone }: { onDone: () => void }) {
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormField label="Template" required>
-          <Select
-            value={v.templateId}
-            placeholder="Select…"
-            options={(templates.data ?? [])
-              .filter((x) => x.status === 'ACTIVE')
-              .map((x) => ({
-                value: x.id,
-                label: `${x.name} (${CATEGORY_LABEL[x.category] ?? x.category})`,
-              }))}
-            onChange={(e) => {
-              setV({ ...v, templateId: e.target.value });
-            }}
-          />
-        </FormField>
-        {t ? (
-          isOffer ? (
-            <FormField label="Offer" required>
-              <Select
-                value={v.offerId}
-                placeholder="Select…"
-                options={(offers.data?.items ?? [])
-                  .filter((a) => a.offer)
-                  .map((a) => ({
-                    value: a.offer?.id ?? '',
-                    label: `${a.candidate.displayName} — ${a.opening.title} (${label(a.offer?.status ?? '')})`,
-                  }))}
-                onChange={(e) => {
-                  setV({ ...v, offerId: e.target.value });
-                }}
-              />
-            </FormField>
-          ) : (
-            <FormField label="Employee" required>
-              <Select
-                value={v.employeeId}
-                placeholder="Select…"
-                options={employees.data ?? []}
-                onChange={(e) => {
-                  setV({ ...v, employeeId: e.target.value });
-                }}
-              />
-            </FormField>
-          )
-        ) : null}
-        {extra.map((f) => (
-          <FormField
-            key={f}
-            label={f}
-            required
-            description="Not on record; entered for this letter."
-          >
-            <Input
-              type={f.endsWith('Day') || f.endsWith('On') ? 'date' : 'text'}
-              value={values[f] ?? ''}
+        <FormGrid>
+          <FormField label="Template" required>
+            <Select
+              value={v.templateId}
+              placeholder="Select…"
+              options={(templates.data ?? [])
+                .filter((x) => x.status === 'ACTIVE')
+                .map((x) => ({
+                  value: x.id,
+                  label: `${x.name} (${CATEGORY_LABEL[x.category] ?? x.category})`,
+                }))}
               onChange={(e) => {
-                setValues({ ...values, [f]: e.target.value });
+                setV({ ...v, templateId: e.target.value });
               }}
             />
           </FormField>
-        ))}
+          {t ? (
+            isOffer ? (
+              <FormField label="Offer" required>
+                <Select
+                  value={v.offerId}
+                  placeholder="Select…"
+                  options={(offers.data?.items ?? [])
+                    .filter((a) => a.offer)
+                    .map((a) => ({
+                      value: a.offer?.id ?? '',
+                      label: `${a.candidate.displayName} — ${a.opening.title} (${label(a.offer?.status ?? '')})`,
+                    }))}
+                  onChange={(e) => {
+                    setV({ ...v, offerId: e.target.value });
+                  }}
+                />
+              </FormField>
+            ) : (
+              <FormField label="Employee" required>
+                <Select
+                  value={v.employeeId}
+                  placeholder="Select…"
+                  options={employees.data ?? []}
+                  onChange={(e) => {
+                    setV({ ...v, employeeId: e.target.value });
+                  }}
+                />
+              </FormField>
+            )
+          ) : null}
+          {extra.map((f) => (
+            <FormField
+              key={f}
+              label={f}
+              required
+              description="Not on record; entered for this letter."
+            >
+              <Input
+                type={f.endsWith('Day') || f.endsWith('On') ? 'date' : 'text'}
+                value={values[f] ?? ''}
+                onChange={(e) => {
+                  setValues({ ...values, [f]: e.target.value });
+                }}
+              />
+            </FormField>
+          ))}
+        </FormGrid>
         {t ? (
           <fieldset className="flex flex-col gap-2 text-sm">
             <legend className="font-medium">Acceptance</legend>
@@ -537,7 +541,7 @@ export function DocumentsPage() {
             <ul className="divide-y divide-border text-sm" aria-label="Documents">
               {docs.data.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 basis-48 break-words">
                     <strong>{d.title}</strong>
                     <span className="block text-muted-foreground">
                       {CATEGORY_LABEL[d.category]} ·{' '}
@@ -684,7 +688,7 @@ function Upload({
         {error ? <Alert tone="destructive">{error}</Alert> : null}
         {fields ? (
           <>
-            <FormGrid columns={2}>
+            <FormGrid>
               <FormField label="Title" required>
                 <Input
                   value={v.title}
@@ -814,7 +818,7 @@ export function LibraryPage() {
             <ul className="divide-y divide-border text-sm" aria-label="Company documents">
               {library.data.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 basis-48 break-words">
                     <strong>{d.title}</strong>{' '}
                     <span className="text-muted-foreground">
                       · {d.category} · v{d.version} · {new Date(d.publishedAt).toLocaleDateString()}

@@ -138,7 +138,7 @@ function InviteForm({ roles, onDone }: { roles: RoleDetails[]; onDone: () => voi
     >
       <DialogBody className="flex flex-col gap-4">
         {formError ? <Alert tone="destructive">{formError}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Email" error={errors.email?.message} required>
             <Input type="email" autoFocus {...form.register('email')} />
           </FormField>
@@ -408,8 +408,8 @@ function RoleAssignmentsBody({
             aria-label="Current assignments"
           >
             {assignments.data.map((a) => (
-              <li key={a.id} className="flex items-center gap-3 px-3 py-2">
-                <span className="min-w-0 flex-1">
+              <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2">
+                <span className="min-w-0 flex-1 basis-48 break-words">
                   <span className="block font-medium">{a.role.name}</span>
                   <span className="block text-sm text-muted-foreground">{scopeLabel(a)}</span>
                 </span>
@@ -434,7 +434,7 @@ function RoleAssignmentsBody({
         )}
         <fieldset className="flex flex-col gap-3 rounded-md border border-border p-3">
           <legend className="px-1 font-medium">Add a scoped role</legend>
-          <FormGrid columns={3}>
+          <FormGrid>
             <FormField label="Role" required>
               <Select
                 value={roleId}

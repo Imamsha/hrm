@@ -92,7 +92,9 @@ export function StatusPill({
   return (
     <View accessibilityRole="text" accessibilityLabel={label} style={styles.pill}>
       <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text variant="caption">{label}</Text>
+      <Text variant="caption" style={{ flexShrink: 1 }}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -135,7 +137,10 @@ export function Button({
       ) : (
         <Text
           variant="label"
-          style={{ color: primary ? t.colors.primaryForeground : t.colors.foreground }}
+          style={{
+            textAlign: 'center',
+            color: primary ? t.colors.primaryForeground : t.colors.foreground,
+          }}
         >
           {label}
         </Text>
@@ -146,11 +151,12 @@ export function Button({
 
 const styles = StyleSheet.create({
   card: { borderWidth: StyleSheet.hairlineWidth, padding: 16, gap: 12 },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   button: {
     minHeight: 44,
     paddingHorizontal: 16,
+    paddingVertical: 8,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

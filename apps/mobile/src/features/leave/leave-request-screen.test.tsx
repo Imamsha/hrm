@@ -82,3 +82,66 @@ test('puts server validation errors on the field', async () => {
   await fireEvent.press(screen.getByRole('button', { name: 'Check days' }));
   expect(await screen.findByText('Ends before it starts')).toBeOnTheScreen();
 });
+
+const wfhRequest = {
+  id: '0195f1d2-0000-7000-8000-0000000000d1',
+  startDate: '2026-12-29',
+  endDate: '2026-12-29',
+  startSession: 'FULL',
+  endSession: 'FULL',
+  days: '1.00',
+  reason: 'Plumber visit',
+  status: 'PENDING',
+  employee: { id: 'e1', employeeNumber: 'E1', displayName: 'Asha Rao' },
+  approver: null,
+};
+
+test('names the clashing leave for a work-from-home request', async () => {
+  routeFetch({
+    'POST /me/wfh/requests/preview': ok({
+      days: '1',
+      breakdown: [],
+      problems: ['Casual leave from 2026-12-29 to 2026-12-30 (approved) covers these dates'],
+      conflicts: [{ kind: 'LEAVE' }],
+    }),
+  });
+  await render(<LeaveRequestScreen kind="wfh" />, { wrapper: Providers });
+  expect(screen.queryByText('Leave type')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Check days' }));
+  expect(
+    await screen.findByText(
+      'Casual leave from 2026-12-29 to 2026-12-30 (approved) covers these dates',
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Send for approval' })).toBeNull();
+});
+
+test('changes a pending work-from-home request', async () => {
+  const http = routeFetch({
+    'GET /me/wfh/requests': ok([wfhRequest]),
+    'POST /me/wfh/requests/preview': ok({
+      days: '1',
+      breakdown: [],
+      problems: [],
+      conflicts: [],
+    }),
+    [`PATCH /me/wfh/requests/${wfhRequest.id}`]: ok(wfhRequest),
+  });
+  await render(<LeaveRequestScreen kind="wfh" editId={wfhRequest.id} />, { wrapper: Providers });
+  expect((await screen.findByLabelText('Reason')).props.value).toBe('Plumber visit');
+  await fireEvent.press(screen.getByRole('button', { name: 'Check days' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Save changes' }));
+  await waitFor(() => {
+    expect(mockBack).toHaveBeenCalled();
+  });
+  expect(http.find('PATCH', `/me/wfh/requests/${wfhRequest.id}`)[0]?.body).toMatchObject({
+    startDate: '2026-12-29',
+    reason: 'Plumber visit',
+  });
+});
+
+test('says why a decided request cannot be changed', async () => {
+  routeFetch({ 'GET /me/wfh/requests': ok([{ ...wfhRequest, status: 'APPROVED' }]) });
+  await render(<LeaveRequestScreen kind="wfh" editId={wfhRequest.id} />, { wrapper: Providers });
+  expect(await screen.findByText('It was already decided or cancelled.')).toBeOnTheScreen();
+});

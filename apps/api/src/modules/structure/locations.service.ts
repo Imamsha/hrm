@@ -26,6 +26,8 @@ function toItem(r: Location): LocationItem {
     // Decimal → fixed string; coordinates are never handled as floats.
     latitude: r.latitude?.toFixed(6) ?? null,
     longitude: r.longitude?.toFixed(6) ?? null,
+    attendanceRadiusMeters: r.attendanceRadiusMeters,
+    attendanceMethods: r.attendanceMethods as LocationItem['attendanceMethods'],
     status: r.status,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
@@ -44,6 +46,8 @@ export interface LocationInput {
   timezone?: string | null | undefined;
   latitude?: string | null | undefined;
   longitude?: string | null | undefined;
+  attendanceRadiusMeters?: number | null | undefined;
+  attendanceMethods?: ('WEB' | 'MOBILE' | 'QR')[] | undefined;
   status?: 'ACTIVE' | 'INACTIVE' | undefined;
 }
 
@@ -113,6 +117,8 @@ export class LocationsService {
               countryCode: input.countryCode ?? 'IN',
               timezone: input.timezone ?? null,
               latitude: input.latitude ?? null,
+              attendanceRadiusMeters: input.attendanceRadiusMeters ?? null,
+              attendanceMethods: input.attendanceMethods ?? [],
               longitude: input.longitude ?? null,
             },
           }),

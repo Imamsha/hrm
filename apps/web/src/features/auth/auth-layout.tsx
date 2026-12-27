@@ -17,12 +17,7 @@ export function AuthLayout({
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-subtle px-4 py-10">
       <Link to="/login" className="mb-6 flex items-center gap-2" aria-label="HRM Platform">
-        <span
-          aria-hidden="true"
-          className="flex size-7 items-center justify-center rounded-md bg-primary text-sm font-bold text-primary-foreground"
-        >
-          H
-        </span>
+        <img src="/logo.png" alt="" className="size-10" />
         <span className="text-lg font-semibold tracking-tight">HRM Platform</span>
       </Link>
       <Card className="w-full max-w-sm">

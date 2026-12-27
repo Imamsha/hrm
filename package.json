@@ -25,7 +25,8 @@
     "db:migrate": "pnpm --filter @hrm/api db:migrate",
     "db:deploy": "pnpm --filter @hrm/api db:deploy",
     "db:status": "pnpm --filter @hrm/api db:status",
-    "seed:demo": "pnpm --filter @hrm/api seed:demo"
+    "seed:demo": "pnpm --filter @hrm/api seed:demo",
+    "seed:demo:check": "pnpm --filter @hrm/api seed:demo:check"
   },
   "devDependencies": {
     "prettier": "3.10.1",

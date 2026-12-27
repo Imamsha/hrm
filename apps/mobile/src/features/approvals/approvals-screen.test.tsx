@@ -26,6 +26,8 @@ const leave = {
   leaveType: { id: 'lt', code: 'CL', name: 'Casual leave' },
   startDate: '2026-12-29',
   endDate: '2026-12-30',
+  startSession: 'FULL',
+  endSession: 'FULL',
   days: '2',
   reason: 'Family function',
   status: 'PENDING',
@@ -56,7 +58,7 @@ afterEach(() => {
 
 const routes = () => ({
   'GET /me/approval-tasks': ok([]),
-  'GET /me/approvals': ok({ leave: [leave], regularizations: [] }),
+  'GET /me/approvals': ok({ leave: [leave], wfh: [], regularizations: [] }),
   'GET /expense-claims': page([claim]),
   'GET /trips': page([]),
   'GET /timesheets': ok([]),

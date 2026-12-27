@@ -229,7 +229,7 @@ function TemplateForm({
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Name" required>
             <Input
               value={name}
@@ -253,7 +253,10 @@ function TemplateForm({
           Due days are relative to the joining date (negative = before joining).
         </p>
         {tasks.map((t, i) => (
-          <div key={i} className="grid grid-cols-[1fr_8rem_5rem_10rem_auto] items-center gap-2">
+          <div
+            key={i}
+            className="grid grid-cols-1 items-center gap-2 border-b border-border pb-3 md:grid-cols-2 lg:border-0 lg:pb-0 lg:grid-cols-[1fr_8rem_5rem_10rem_auto]"
+          >
             <Input
               aria-label={`Task ${String(i + 1)} title`}
               placeholder="Task"
@@ -349,7 +352,7 @@ function TaskRow({
 }) {
   return (
     <li className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-48 break-words">
         <p className="font-medium">{task.title}</p>
         <p className="text-muted-foreground">
           {ASSIGNEES.find((a) => a.value === task.assignee)?.label}

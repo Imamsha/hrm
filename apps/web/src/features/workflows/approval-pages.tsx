@@ -74,7 +74,7 @@ function Delegations() {
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={3}>
+        <FormGrid>
           <FormField label="Delegate" required>
             <Select
               value={v.delegateEmployeeId}
@@ -188,7 +188,7 @@ export function ApprovalInboxPage() {
           {error}
         </Alert>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-[1fr_26rem]">
+      <div className="grid gap-4">
         <div>
           {inbox.isPending ? (
             <Skeleton className="h-32" />
@@ -203,7 +203,7 @@ export function ApprovalInboxPage() {
                 <ul className="divide-y divide-border text-sm" aria-label="Approval tasks">
                   {inbox.data.map((t) => (
                     <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                      <span className="min-w-0 flex-1">
+                      <span className="min-w-0 flex-1 basis-48 break-words">
                         <Link to={t.link} className="font-medium text-primary hover:underline">
                           {t.summary}
                         </Link>
@@ -418,7 +418,7 @@ function DefinitionEditor({ onDone }: { onDone: () => void }) {
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Process" required>
             <Select
               value={process}
@@ -444,7 +444,7 @@ function DefinitionEditor({ onDone }: { onDone: () => void }) {
             aria-label={`Step ${String(i + 1)}`}
           >
             <legend className="px-1 text-sm font-medium">Step {i + 1}</legend>
-            <FormGrid columns={3}>
+            <FormGrid>
               <FormField label="Step name" required>
                 <Input
                   value={s.name}
@@ -504,9 +504,7 @@ function DefinitionEditor({ onDone }: { onDone: () => void }) {
                     }}
                   />
                 </FormField>
-              ) : (
-                <span />
-              )}
+              ) : null}
               <FormField
                 label={`Only from (${MEASURE_LABEL[process]})`}
                 description="Blank: always"

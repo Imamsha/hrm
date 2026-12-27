@@ -1,10 +1,9 @@
 import type { HealthReport } from '@hrm/shared-types';
 import { useQuery } from '@tanstack/react-query';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 import { Button, Card, StatusPill, Text } from '@/components/primitives';
+import { Screen } from '@/components/ui';
 import { api, apiBaseUrl, errorMessage } from '@/lib/api';
-import { useTheme } from '@/theme/theme';
 
 const labels: Record<keyof HealthReport['checks'], string> = {
   database: 'PostgreSQL',
@@ -14,8 +13,6 @@ const labels: Record<keyof HealthReport['checks'], string> = {
 };
 
 export function HealthScreen() {
-  const t = useTheme();
-  const insets = useSafeAreaInsets();
   const { data, error, isPending, isRefetching, refetch } = useQuery({
     queryKey: ['health', 'report'],
     queryFn: ({ signal }) => api.health.report(signal),
@@ -23,18 +20,7 @@ export function HealthScreen() {
   });
 
   return (
-    <ScrollView
-      style={{ backgroundColor: t.colors.background }}
-      contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
-      refreshControl={
-        <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => void refetch()}
-          tintColor={t.colors.primary}
-        />
-      }
-    >
-      <Text variant="title">System status</Text>
+    <Screen title="System status" refreshing={isRefetching} onRefresh={() => void refetch()}>
       <Text muted>Live health of the HRM API and its dependencies.</Text>
 
       {isPending ? (
@@ -85,16 +71,16 @@ export function HealthScreen() {
       <Text variant="caption" muted>
         {apiBaseUrl}
       </Text>
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 12 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
     minHeight: 28,
   },
   right: { flexDirection: 'row', alignItems: 'center', gap: 12 },

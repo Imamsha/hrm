@@ -133,6 +133,7 @@ model Organization {
   notifications         Notification[]
   pushDevices           PushDevice[]
   notificationPrefs     NotificationPreference[]
+  reminderDeliveries    ReminderDelivery[]
 
   @@index([status])
   @@map("organizations")
@@ -332,6 +333,7 @@ model Membership {
   notifications     Notification[]
   pushDevices       PushDevice[]
   notificationPrefs NotificationPreference[]
+  reminders         ReminderDelivery[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -573,23 +575,27 @@ model LegalEntity {
 }
 
 model Location {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  organizationId String       @map("organization_id") @db.Uuid
-  code           String       @db.VarChar(20)
-  name           String       @db.VarChar(200)
-  addressLine1   String       @map("address_line1") @db.VarChar(200)
-  addressLine2   String?      @map("address_line2") @db.VarChar(200)
-  city           String       @db.VarChar(100)
-  state          String?      @db.VarChar(100)
-  postalCode     String?      @map("postal_code") @db.VarChar(20)
-  countryCode    String       @default("IN") @map("country_code") @db.Char(2)
-  timezone       String?      @db.VarChar(64)
+  id                     String        @id @default(uuid(7)) @db.Uuid
+  organizationId         String        @map("organization_id") @db.Uuid
+  code                   String        @db.VarChar(20)
+  name                   String        @db.VarChar(200)
+  addressLine1           String        @map("address_line1") @db.VarChar(200)
+  addressLine2           String?       @map("address_line2") @db.VarChar(200)
+  city                   String        @db.VarChar(100)
+  state                  String?       @db.VarChar(100)
+  postalCode             String?       @map("postal_code") @db.VarChar(20)
+  countryCode            String        @default("IN") @map("country_code") @db.Char(2)
+  timezone               String?       @db.VarChar(64)
   /// WGS84 coordinates (geofencing in Phase 05).
-  latitude       Decimal?     @db.Decimal(9, 6)
-  longitude      Decimal?     @db.Decimal(9, 6)
-  status         RecordStatus @default(ACTIVE)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  latitude               Decimal?      @db.Decimal(9, 6)
+  longitude              Decimal?      @db.Decimal(9, 6)
+  /// Attendance radius around the coordinates; null = the organization's default.
+  attendanceRadiusMeters Int?          @map("attendance_radius_meters")
+  /// Punch methods allowed here (WEB, MOBILE, QR); empty = whatever the organization allows.
+  attendanceMethods      PunchSource[] @default([]) @map("attendance_methods")
+  status                 RecordStatus  @default(ACTIVE)
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organization  Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   branches      Branch[]
@@ -1023,6 +1029,9 @@ model Employee {
   leaveRequests        LeaveRequest[]             @relation("LeaveRequests")
   leaveApprovals       LeaveRequest[]             @relation("LeaveApprovals")
   leaveLedger          LeaveLedgerEntry[]
+  wfhRequests          WfhRequest[]               @relation("WfhRequests")
+  wfhApprovals         WfhRequest[]               @relation("WfhApprovals")
+  timeClaims           TimeClaim[]
   hiringOpenings       JobOpening[]               @relation("HiringManager")
   hiredCandidate       Candidate?                 @relation("HiredCandidate")
   panelSeats           InterviewPanelist[]        @relation("Panelist")
@@ -1316,6 +1325,17 @@ enum PunchDirection {
   @@map("punch_direction")
 }
 
+enum PunchWorkMode {
+  /// Verified at an office: kiosk QR, biometric device or inside the branch radius.
+  OFFICE
+  /// Made under an approved work-from-home request; no coordinates are kept.
+  WFH
+  /// The place was not checked.
+  UNVERIFIED
+
+  @@map("punch_work_mode")
+}
+
 enum PunchSource {
   WEB
   MOBILE
@@ -1365,17 +1385,33 @@ enum LeaveLedgerEntryType {
 
 /// Per-organization time & attendance settings.
 model TimeSettings {
-  organizationId       String   @id @map("organization_id") @db.Uuid
-  leaveYearStartMonth  Int      @default(1) @map("leave_year_start_month") @db.SmallInt
-  webPunchEnabled      Boolean  @default(true) @map("web_punch_enabled")
-  mobilePunchEnabled   Boolean  @default(true) @map("mobile_punch_enabled")
-  qrPunchEnabled       Boolean  @default(true) @map("qr_punch_enabled")
-  geolocationRequired  Boolean  @default(false) @map("geolocation_required")
-  qrRotationSeconds    Int      @default(30) @map("qr_rotation_seconds") @db.SmallInt
+  organizationId             String   @id @map("organization_id") @db.Uuid
+  leaveYearStartMonth        Int      @default(1) @map("leave_year_start_month") @db.SmallInt
+  webPunchEnabled            Boolean  @default(true) @map("web_punch_enabled")
+  mobilePunchEnabled         Boolean  @default(true) @map("mobile_punch_enabled")
+  qrPunchEnabled             Boolean  @default(true) @map("qr_punch_enabled")
+  geolocationRequired        Boolean  @default(false) @map("geolocation_required")
+  qrRotationSeconds          Int      @default(30) @map("qr_rotation_seconds") @db.SmallInt
   /// Oldest offline mobile punch accepted, in hours (0 = offline clock-in disabled).
-  offlinePunchMaxHours Int      @default(12) @map("offline_punch_max_hours") @db.SmallInt
-  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  offlinePunchMaxHours       Int      @default(12) @map("offline_punch_max_hours") @db.SmallInt
+  /// Web and mobile punches must be made at the employee's branch location (ADR-025).
+  geofenceEnabled            Boolean  @default(false) @map("geofence_enabled")
+  /// Radius used when a location does not set its own.
+  geofenceRadiusMeters       Int      @default(200) @map("geofence_radius_meters")
+  locationMaxAccuracyMeters  Int      @default(100) @map("location_max_accuracy_meters")
+  locationMaxAgeSeconds      Int      @default(120) @map("location_max_age_seconds")
+  wfhEnabled                 Boolean  @default(true) @map("wfh_enabled")
+  remindersEnabled           Boolean  @default(true) @map("reminders_enabled")
+  reminderEmailEnabled       Boolean  @default(false) @map("reminder_email_enabled")
+  /// Local hour (recipient's time zone) from which daily reminders are sent.
+  reminderHour               Int      @default(9) @map("reminder_hour") @db.SmallInt
+  approvalReminderHours      Int      @default(24) @map("approval_reminder_hours") @db.SmallInt
+  approvalReminderMax        Int      @default(3) @map("approval_reminder_max") @db.SmallInt
+  upcomingReminderDays       Int      @default(1) @map("upcoming_reminder_days") @db.SmallInt
+  attendanceRemindersEnabled Boolean  @default(true) @map("attendance_reminders_enabled")
+  missedPunchAfterMinutes    Int      @default(60) @map("missed_punch_after_minutes") @db.SmallInt
+  createdAt                  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
 
@@ -1468,6 +1504,12 @@ model AttendancePunch {
   clientPunchId    String?        @map("client_punch_id") @db.Uuid
   /// Captured on the device while offline; `punched_at` is the device time, `created_at` receipt.
   capturedOffline  Boolean        @default(false) @map("captured_offline")
+  /// Work day the punch belongs to (shift window, local time); null before ADR-025.
+  workDate         DateTime?      @map("work_date") @db.Date
+  workMode         PunchWorkMode  @default(UNVERIFIED) @map("work_mode")
+  distanceMeters   Int?           @map("distance_meters")
+  accuracyMeters   Int?           @map("accuracy_meters")
+  locatedAt        DateTime?      @map("located_at") @db.Timestamptz(6)
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   employee Employee @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Restrict)
@@ -1476,6 +1518,7 @@ model AttendancePunch {
   @@unique([employeeId, punchedAt, direction])
   @@index([organizationId, employeeId, punchedAt])
   @@index([organizationId, punchedAt])
+  @@index([employeeId, workDate])
   @@map("attendance_punches")
 }
 
@@ -1555,16 +1598,90 @@ model LeaveRequest {
   decisionNote       String?       @map("decision_note") @db.VarChar(500)
   createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  /// Idempotency key of the submission: a retried request is recorded once.
+  clientRequestId    String?       @map("client_request_id") @db.Uuid
 
   employee  Employee           @relation("LeaveRequests", fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Restrict)
   leaveType LeaveType          @relation(fields: [organizationId, leaveTypeId], references: [organizationId, id], onDelete: Restrict)
   approver  Employee?          @relation("LeaveApprovals", fields: [approverEmployeeId], references: [id], onDelete: SetNull)
   ledger    LeaveLedgerEntry[]
 
+  @@unique([organizationId, clientRequestId])
   @@index([organizationId, employeeId, startDate])
   @@index([organizationId, status])
   @@index([organizationId, approverEmployeeId, status])
   @@map("leave_requests")
+}
+
+/// Work-from-home request (ADR-025). Same lifecycle and approval routing as leave, no balance.
+model WfhRequest {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  organizationId     String        @map("organization_id") @db.Uuid
+  employeeId         String        @map("employee_id") @db.Uuid
+  startDate          DateTime      @map("start_date") @db.Date
+  endDate            DateTime      @map("end_date") @db.Date
+  startSession       LeaveSession  @default(FULL) @map("start_session")
+  endSession         LeaveSession  @default(FULL) @map("end_session")
+  /// Working days covered (weekly offs and holidays are not counted).
+  days               Decimal       @db.Decimal(6, 2)
+  reason             String?       @db.VarChar(1000)
+  status             RequestStatus @default(PENDING)
+  approverEmployeeId String?       @map("approver_employee_id") @db.Uuid
+  requestedByUserId  String?       @map("requested_by_user_id") @db.Uuid
+  decidedByUserId    String?       @map("decided_by_user_id") @db.Uuid
+  decidedAt          DateTime?     @map("decided_at") @db.Timestamptz(6)
+  decisionNote       String?       @map("decision_note") @db.VarChar(500)
+  clientRequestId    String?       @map("client_request_id") @db.Uuid
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  employee Employee  @relation("WfhRequests", fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Restrict)
+  approver Employee? @relation("WfhApprovals", fields: [approverEmployeeId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, clientRequestId])
+  @@index([organizationId, employeeId, startDate])
+  @@index([organizationId, status])
+  @@index([organizationId, approverEmployeeId, status])
+  @@map("wfh_requests")
+}
+
+/// Half-day slots held by pending and approved leave/WFH requests. Written only by database
+/// triggers; an exclusion constraint keeps one claim per employee and half day.
+model TimeClaim {
+  sourceType     String                   @map("source_type") @db.VarChar(10)
+  sourceId       String                   @map("source_id") @db.Uuid
+  organizationId String                   @map("organization_id") @db.Uuid
+  employeeId     String                   @map("employee_id") @db.Uuid
+  approved       Boolean
+  slots          Unsupported("int4range")
+
+  employee Employee @relation(fields: [organizationId, employeeId], references: [organizationId, id], onDelete: Restrict)
+
+  @@id([sourceType, sourceId])
+  @@index([organizationId, employeeId])
+  @@map("time_claims")
+}
+
+/// One row per reminder sent to a member; the key makes delivery idempotent (ADR-025).
+model ReminderDelivery {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  membershipId   String    @map("membership_id") @db.Uuid
+  kind           String    @db.VarChar(40)
+  dedupeKey      String    @map("dedupe_key") @db.VarChar(160)
+  title          String    @db.VarChar(120)
+  link           String    @db.VarChar(300)
+  /// An e-mail is wanted and not handed to the mail queue yet.
+  emailPending   Boolean   @default(false) @map("email_pending")
+  emailQueuedAt  DateTime? @map("email_queued_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  membership   Membership   @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([membershipId, dedupeKey])
+  @@index([organizationId, createdAt])
+  @@map("reminder_deliveries")
 }
 
 /// Leave balance ledger (append-only): balance = sum of `days` per employee/type/year.
@@ -4040,6 +4157,7 @@ model InvoicePayment {
 
 enum WorkflowProcess {
   LEAVE_REQUEST
+  WFH_REQUEST
   EXPENSE_CLAIM
   TRAVEL_REQUEST
   TIMESHEET
@@ -5169,6 +5287,7 @@ enum NotificationCategory {
   DOCUMENTS
   HELPDESK
   TASKS
+  ATTENDANCE
 
   @@map("notification_category")
 }

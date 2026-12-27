@@ -24,9 +24,11 @@ pnpm dev
 
 ## Demo data
 
-To explore the app with sample users for every role (owner, admin, HR, finance, manager,
-employees, client), run `pnpm seed:demo` after `pnpm dev` is up. Logins and a walkthrough are
-in [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md#demo-data-for-manual-testing).
+With `pnpm dev` running, `pnpm seed:demo` creates **Meridian Demo Pvt Ltd** with two branches
+(Bengaluru HQ, Pune Delivery Centre) and sample records in every module. Sign in as
+`owner@meridian-demo.test` with `Demo-Pass-2026`; the other accounts (admin, HR, finance,
+managers, employees, clients) and a walkthrough are in
+[docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md#demo-data-for-manual-testing).
 
 ## Repository
 

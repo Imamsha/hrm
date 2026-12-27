@@ -47,7 +47,10 @@ jest.mock('expo-location', () => ({
   Accuracy: { Balanced: 3 },
   requestForegroundPermissionsAsync: jest.fn(() => Promise.resolve({ granted: true })),
   getCurrentPositionAsync: jest.fn(() =>
-    Promise.resolve({ coords: { latitude: 12.9715987, longitude: 77.5945627 } }),
+    Promise.resolve({
+      coords: { latitude: 12.9715987, longitude: 77.5945627, accuracy: 14.2 },
+      timestamp: 1766635200000,
+    }),
   ),
 }));
 

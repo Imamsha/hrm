@@ -1,9 +1,8 @@
 import type {
-  LeavePreview,
   LeaveRequestItem,
-  LeaveSessionValue,
   LeaveTypeItem,
   RegularizationItem,
+  TimeSettingsItem,
 } from '@hrm/shared-types';
 import { PERMISSIONS } from '@hrm/shared-types';
 import {
@@ -17,24 +16,17 @@ import {
   DataTable,
   type DataTableColumnDef,
   Dialog,
-  DialogBody,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   EmptyState,
   ErrorState,
-  FormField,
-  FormGrid,
-  Input,
   type PaginationState,
-  Select,
   Skeleton,
-  Textarea,
 } from '@hrm/ui-web';
 import { createLeaveTypeSchema, timeSettingsSchema, updateLeaveTypeSchema } from '@hrm/validation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CalendarPlus, Check, Inbox, Pencil, Plus, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Page, PageHeader } from '@/app/layout/page';
 import { usePermission } from '@/features/auth/auth-store';
 import type { FieldDef } from '@/features/structure/entity-payload';
@@ -43,7 +35,7 @@ import { api, errorMessage } from '@/lib/api';
 import {
   clock,
   REQUEST_VARIANT,
-  SESSION_LABEL,
+  requestRange,
   TIME,
   useBalances,
   useInbox,
@@ -51,244 +43,27 @@ import {
   useLeaveTypes,
   useTimeSettings,
 } from './time-api';
-
-const SESSION_OPTIONS = (Object.keys(SESSION_LABEL) as LeaveSessionValue[]).map((value) => ({
-  value,
-  label: SESSION_LABEL[value],
-}));
-
-function range(r: LeaveRequestItem): string {
-  const s = r.startSession === 'FULL' ? '' : ` (${SESSION_LABEL[r.startSession].toLowerCase()})`;
-  const e =
-    r.endSession === 'FULL' || r.startDate === r.endDate
-      ? ''
-      : ` (${SESSION_LABEL[r.endSession].toLowerCase()})`;
-  return r.startDate === r.endDate ? `${r.startDate}${s}` : `${r.startDate}${s} → ${r.endDate}${e}`;
-}
-
-// ------------------------------------------------------------------------------ apply
-
-function ApplyForm({ onDone }: { onDone: () => void }) {
-  const queryClient = useQueryClient();
-  const types = useLeaveTypes();
-  const [form, setForm] = useState({
-    leaveTypeId: '',
-    startDate: '',
-    endDate: '',
-    startSession: 'FULL' as LeaveSessionValue,
-    endSession: 'FULL' as LeaveSessionValue,
-    reason: '',
-  });
-  const [preview, setPreview] = useState<LeavePreview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const single = form.startDate !== '' && form.startDate === form.endDate;
-  const body = {
-    ...form,
-    endDate: form.endDate || form.startDate,
-    endSession: single ? form.startSession : form.endSession,
-    reason: form.reason.trim() || null,
-  };
-  const ready = Boolean(form.leaveTypeId && form.startDate);
-
-  useEffect(() => {
-    if (!ready) return;
-    const t = setTimeout(() => {
-      api
-        .post<LeavePreview>('/me/leave/requests/preview', body)
-        .then((p) => {
-          setPreview(p);
-          setError(null);
-        })
-        .catch((e: unknown) => {
-          setPreview(null);
-          setError(errorMessage(e));
-        });
-    }, 300);
-    return () => {
-      clearTimeout(t);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- body is derived from form
-  }, [form, ready]);
-
-  const apply = useMutation({
-    mutationFn: () => api.post('/me/leave/requests', body),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: TIME });
-      onDone();
-    },
-    onError: (e) => {
-      setError(errorMessage(e));
-    },
-  });
-  const set = (patch: Partial<typeof form>) => {
-    setForm((f) => ({ ...f, ...patch }));
-  };
-  const type = types.data?.find((t) => t.id === form.leaveTypeId);
-  return (
-    <>
-      <DialogBody className="flex flex-col gap-4">
-        {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
-          <FormField label="Leave type" required className="sm:col-span-2">
-            <Select
-              value={form.leaveTypeId}
-              onChange={(e) => {
-                set({ leaveTypeId: e.target.value });
-              }}
-              options={(types.data ?? []).map((t) => ({
-                value: t.id,
-                label: `${t.name}${t.isPaid ? '' : ' (unpaid)'}`,
-              }))}
-            />
-          </FormField>
-          <FormField label="From" required>
-            <Input
-              type="date"
-              value={form.startDate}
-              onChange={(e) => {
-                set({ startDate: e.target.value, endDate: form.endDate || e.target.value });
-              }}
-            />
-          </FormField>
-          <FormField label="To" required>
-            <Input
-              type="date"
-              value={form.endDate}
-              min={form.startDate}
-              onChange={(e) => {
-                set({ endDate: e.target.value });
-              }}
-            />
-          </FormField>
-          {type?.allowHalfDay ? (
-            <>
-              <FormField label={single ? 'Day' : 'First day'}>
-                <Select
-                  value={form.startSession}
-                  onChange={(e) => {
-                    set({ startSession: e.target.value as LeaveSessionValue });
-                  }}
-                  options={
-                    single
-                      ? SESSION_OPTIONS
-                      : SESSION_OPTIONS.filter((o) => o.value !== 'FIRST_HALF')
-                  }
-                />
-              </FormField>
-              {!single ? (
-                <FormField label="Last day">
-                  <Select
-                    value={form.endSession}
-                    onChange={(e) => {
-                      set({ endSession: e.target.value as LeaveSessionValue });
-                    }}
-                    options={SESSION_OPTIONS.filter((o) => o.value !== 'SECOND_HALF')}
-                  />
-                </FormField>
-              ) : null}
-            </>
-          ) : null}
-          <FormField label="Reason" className="sm:col-span-2">
-            <Textarea
-              value={form.reason}
-              onChange={(e) => {
-                set({ reason: e.target.value });
-              }}
-            />
-          </FormField>
-        </FormGrid>
-        {preview ? (
-          <div className="rounded-md border border-border p-3 text-sm" aria-live="polite">
-            <p className="font-medium">{preview.days} day(s)</p>
-            {preview.balance ? (
-              <p className="text-muted-foreground">
-                Available {preview.balance.available} · after this{' '}
-                {(Number(preview.balance.available) - Number(preview.days)).toFixed(2)}
-              </p>
-            ) : (
-              <p className="text-muted-foreground">No balance is tracked for this leave type.</p>
-            )}
-            {preview.problems.map((p) => (
-              <p key={p} className="text-destructive">
-                {p}
-              </p>
-            ))}
-          </div>
-        ) : null}
-      </DialogBody>
-      <DialogFooter>
-        <Button variant="outline" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button
-          disabled={!ready || apply.isPending}
-          aria-busy={apply.isPending}
-          onClick={() => {
-            apply.mutate();
-          }}
-        >
-          Apply
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
-
-// ------------------------------------------------------------------------------ requests list
-
-function RequestList({
-  items,
-  onCancel,
-  showEmployee,
-}: {
-  items: LeaveRequestItem[];
-  onCancel?: (r: LeaveRequestItem) => void;
-  showEmployee?: boolean;
-}) {
-  if (!items.length) return <p className="px-4 py-3 text-muted-foreground">No leave requests.</p>;
-  return (
-    <ul className="divide-y divide-border" aria-label="Leave requests">
-      {items.map((r) => (
-        <li key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">
-              {showEmployee ? `${r.employee.displayName} · ` : ''}
-              {r.leaveType.name} · {r.days} day(s)
-            </p>
-            <p className="text-muted-foreground">
-              {range(r)}
-              {r.reason ? ` · ${r.reason}` : ''}
-              {r.approver && r.status === 'PENDING' ? ` · with ${r.approver.displayName}` : ''}
-              {r.decidedBy ? ` · ${r.status.toLowerCase()} by ${r.decidedBy}` : ''}
-            </p>
-          </div>
-          <Badge variant={REQUEST_VARIANT[r.status]}>{r.status.toLowerCase()}</Badge>
-          {onCancel && (r.status === 'PENDING' || r.status === 'APPROVED') ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                onCancel(r);
-              }}
-            >
-              Cancel
-            </Button>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  );
-}
+import { StatusFilter } from './status-filter';
+import {
+  RequestList,
+  RequestSummary,
+  TimeOffForm,
+  type TimeOffKind,
+  type TimeOffRequest,
+} from './time-off';
 
 export function MyLeavePage() {
   const queryClient = useQueryClient();
   const balances = useBalances('/me/leave/balances');
   const requests = useLeaveRequests('/me/leave/requests', { pageSize: 50, sortDir: 'desc' });
-  const [applying, setApplying] = useState(false);
+  const [editing, setEditing] = useState<TimeOffRequest | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const cancel = useMutation({
-    mutationFn: (r: LeaveRequestItem) => api.post(`/leave/requests/${r.id}/cancel`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: TIME }),
+    mutationFn: (r: TimeOffRequest) => api.post(`/leave/requests/${r.id}/cancel`),
+    onSuccess: () => {
+      setError(null);
+      return queryClient.invalidateQueries({ queryKey: TIME });
+    },
     onError: (e) => {
       setError(errorMessage(e));
     },
@@ -301,7 +76,7 @@ export function MyLeavePage() {
         actions={
           <Button
             onClick={() => {
-              setApplying(true);
+              setEditing('new');
             }}
           >
             <CalendarPlus /> Apply for leave
@@ -349,10 +124,19 @@ export function MyLeavePage() {
           <CardContent className="p-0">
             {requests.data ? (
               <RequestList
+                label="Leave requests"
+                empty="No leave requests yet."
                 items={requests.data.items}
+                busy={cancel.isPending}
+                onEdit={setEditing}
                 onCancel={(r) => {
                   cancel.mutate(r);
                 }}
+              />
+            ) : requests.isError ? (
+              <ErrorState
+                description={errorMessage(requests.error)}
+                onRetry={() => void requests.refetch()}
               />
             ) : (
               <Skeleton className="m-4 h-12" />
@@ -360,16 +144,23 @@ export function MyLeavePage() {
           </CardContent>
         </Card>
       </div>
-      <Dialog open={applying} onOpenChange={setApplying}>
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(o) => {
+          if (!o) setEditing(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader
-            title="Apply for leave"
+            title={editing === 'new' ? 'Apply for leave' : 'Change your request'}
             description="Days are counted with your work week and holidays."
           />
-          {applying ? (
-            <ApplyForm
+          {editing ? (
+            <TimeOffForm
+              kind="leave"
+              request={editing === 'new' ? null : editing}
               onDone={() => {
-                setApplying(false);
+                setEditing(null);
               }}
             />
           ) : null}
@@ -382,9 +173,12 @@ export function MyLeavePage() {
 // ------------------------------------------------------------------------------ approvals
 
 function DecisionButtons({
+  subject,
   onDecide,
   pending,
 }: {
+  /** Whose request, for screen readers. */
+  subject: string;
   onDecide: (d: 'APPROVED' | 'REJECTED') => void;
   pending: boolean;
 }) {
@@ -393,6 +187,7 @@ function DecisionButtons({
       <Button
         size="sm"
         disabled={pending}
+        aria-label={`Approve ${subject}`}
         onClick={() => {
           onDecide('APPROVED');
         }}
@@ -403,6 +198,7 @@ function DecisionButtons({
         size="sm"
         variant="outline"
         disabled={pending}
+        aria-label={`Reject ${subject}`}
         onClick={() => {
           onDecide('REJECTED');
         }}
@@ -413,24 +209,68 @@ function DecisionButtons({
   );
 }
 
+const DECIDE_PATH = {
+  leave: '/leave/requests',
+  wfh: '/wfh/requests',
+  regularization: '/attendance/regularizations',
+} as const;
+
+function TimeOffApprovals({
+  kind,
+  title,
+  items,
+  pending,
+  onDecide,
+}: {
+  kind: TimeOffKind;
+  title: string;
+  items: TimeOffRequest[];
+  pending: boolean;
+  onDecide: (id: string, d: 'APPROVED' | 'REJECTED') => void;
+}) {
+  if (!items.length) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        <Badge>{items.length}</Badge>
+      </CardHeader>
+      <CardContent className="p-0">
+        <ul
+          className="divide-y divide-border"
+          aria-label={kind === 'leave' ? 'Leave approvals' : 'Work-from-home approvals'}
+        >
+          {items.map((r) => (
+            <li
+              key={r.id}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 text-sm"
+            >
+              <RequestSummary r={r} showEmployee />
+              <DecisionButtons
+                subject={`${r.employee.displayName}, ${requestRange(r)}`}
+                pending={pending}
+                onDecide={(d) => {
+                  onDecide(r.id, d);
+                }}
+              />
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function ApprovalsPage() {
   const queryClient = useQueryClient();
   const inbox = useInbox();
   const [error, setError] = useState<string | null>(null);
   const decide = useMutation({
     mutationFn: (a: {
-      kind: 'leave' | 'regularization';
+      kind: keyof typeof DECIDE_PATH;
       id: string;
       decision: 'APPROVED' | 'REJECTED';
-    }) =>
-      api.post(
-        a.kind === 'leave'
-          ? `/leave/requests/${a.id}/decision`
-          : `/attendance/regularizations/${a.id}/decision`,
-        {
-          decision: a.decision,
-        },
-      ),
+    }) => api.post(`${DECIDE_PATH[a.kind]}/${a.id}/decision`, { decision: a.decision }),
     onSuccess: async () => {
       setError(null);
       await queryClient.invalidateQueries({ queryKey: TIME });
@@ -439,12 +279,16 @@ export function ApprovalsPage() {
       setError(errorMessage(e));
     },
   });
-  const empty = inbox.data && !inbox.data.leave.length && !inbox.data.regularizations.length;
+  const empty =
+    inbox.data &&
+    !inbox.data.leave.length &&
+    !inbox.data.wfh.length &&
+    !inbox.data.regularizations.length;
   return (
     <Page>
       <PageHeader
         title="Approvals"
-        description="Leave and attendance corrections waiting for your decision."
+        description="Leave, work from home and attendance corrections waiting for your decision."
       />
       {error ? (
         <Alert tone="destructive" className="mb-4">
@@ -463,40 +307,24 @@ export function ApprovalsPage() {
         />
       ) : (
         <div className="flex flex-col gap-4">
-          {inbox.data.leave.length ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Leave</CardTitle>
-                <Badge>{inbox.data.leave.length}</Badge>
-              </CardHeader>
-              <CardContent className="p-0">
-                <ul className="divide-y divide-border" aria-label="Leave approvals">
-                  {inbox.data.leave.map((r) => (
-                    <li
-                      key={r.id}
-                      className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="font-medium">
-                          {r.employee.displayName} · {r.leaveType.name} · {r.days} day(s)
-                        </p>
-                        <p className="text-muted-foreground">
-                          {range(r)}
-                          {r.reason ? ` · ${r.reason}` : ''}
-                        </p>
-                      </div>
-                      <DecisionButtons
-                        pending={decide.isPending}
-                        onDecide={(d) => {
-                          decide.mutate({ kind: 'leave', id: r.id, decision: d });
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          ) : null}
+          <TimeOffApprovals
+            kind="leave"
+            title="Leave"
+            items={inbox.data.leave}
+            pending={decide.isPending}
+            onDecide={(id, decision) => {
+              decide.mutate({ kind: 'leave', id, decision });
+            }}
+          />
+          <TimeOffApprovals
+            kind="wfh"
+            title="Work from home"
+            items={inbox.data.wfh}
+            pending={decide.isPending}
+            onDecide={(id, decision) => {
+              decide.mutate({ kind: 'wfh', id, decision });
+            }}
+          />
           {inbox.data.regularizations.length ? (
             <Card>
               <CardHeader>
@@ -510,7 +338,7 @@ export function ApprovalsPage() {
                       key={r.id}
                       className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 basis-48 break-words">
                         <p className="font-medium">
                           {r.employee.displayName} · {r.date}
                         </p>
@@ -519,6 +347,7 @@ export function ApprovalsPage() {
                         </p>
                       </div>
                       <DecisionButtons
+                        subject={`${r.employee.displayName}, ${r.date}`}
                         pending={decide.isPending}
                         onDecide={(d) => {
                           decide.mutate({ kind: 'regularization', id: r.id, decision: d });
@@ -556,7 +385,7 @@ export function LeaveRequestsPage() {
         cell: ({ row }) => row.original.employee.displayName,
       },
       { id: 'type', header: 'Type', size: 150, cell: ({ row }) => row.original.leaveType.name },
-      { id: 'dates', header: 'Dates', size: 260, cell: ({ row }) => range(row.original) },
+      { id: 'dates', header: 'Dates', size: 260, cell: ({ row }) => requestRange(row.original) },
       {
         id: 'days',
         header: 'Days',
@@ -603,21 +432,12 @@ export function LeaveRequestsPage() {
         error={page.isError ? errorMessage(page.error) : null}
         emptyTitle="No leave requests"
         toolbar={
-          <Select
-            aria-label="Filter by status"
-            className="h-7 w-36"
+          <StatusFilter
             value={status}
-            onChange={(e) => {
-              setStatus(e.target.value);
+            onChange={(v) => {
+              setStatus(v);
               setPagination((p) => ({ ...p, pageIndex: 0 }));
             }}
-            options={[
-              { value: '', label: 'All statuses' },
-              { value: 'PENDING', label: 'Pending' },
-              { value: 'APPROVED', label: 'Approved' },
-              { value: 'REJECTED', label: 'Rejected' },
-              { value: 'CANCELLED', label: 'Cancelled' },
-            ]}
           />
         }
       />
@@ -755,28 +575,138 @@ const settingsFields: FieldDef[] = [
     kind: 'select',
     required: true,
     options: MONTHS.map((m, i) => ({ value: String(i + 1), label: m })),
+    section: 'Leave and work from home',
+  },
+  {
+    name: 'wfhEnabled',
+    label: 'Allow work-from-home requests',
+    kind: 'checkbox',
+    section: 'Leave and work from home',
   },
   {
     name: 'qrRotationSeconds',
     label: 'Kiosk QR rotation (seconds)',
     kind: 'number',
     required: true,
+    section: 'Clocking in',
   },
-  { name: 'webPunchEnabled', label: 'Allow clock-in from the web', kind: 'checkbox' },
-  { name: 'mobilePunchEnabled', label: 'Allow clock-in from the mobile app', kind: 'checkbox' },
-  { name: 'qrPunchEnabled', label: 'Allow kiosk QR clock-in', kind: 'checkbox' },
+  {
+    name: 'offlinePunchMaxHours',
+    label: 'Accept offline mobile punches up to (hours)',
+    kind: 'number',
+    required: true,
+    section: 'Clocking in',
+    description: '0 turns offline clock-in off.',
+  },
+  {
+    name: 'webPunchEnabled',
+    label: 'Allow clock-in from the web',
+    kind: 'checkbox',
+    section: 'Clocking in',
+  },
+  {
+    name: 'mobilePunchEnabled',
+    label: 'Allow clock-in from the mobile app',
+    kind: 'checkbox',
+    section: 'Clocking in',
+  },
+  {
+    name: 'qrPunchEnabled',
+    label: 'Allow kiosk QR clock-in',
+    kind: 'checkbox',
+    section: 'Clocking in',
+  },
   {
     name: 'geolocationRequired',
     label: 'Require location for web/mobile punches',
     kind: 'checkbox',
+    section: 'Office location',
   },
   {
-    name: 'offlinePunchMaxHours',
-    label: 'Accept offline mobile punches up to (hours, 0 = off)',
+    name: 'geofenceEnabled',
+    label: 'Only accept punches at the office',
+    kind: 'checkbox',
+    section: 'Office location',
+  },
+  {
+    name: 'geofenceRadiusMeters',
+    label: 'Office radius (metres)',
     kind: 'number',
     required: true,
+    section: 'Office location',
+    description: 'Used by locations without their own radius.',
+  },
+  {
+    name: 'locationMaxAccuracyMeters',
+    label: 'Worst accuracy accepted (metres)',
+    kind: 'number',
+    required: true,
+    section: 'Office location',
+  },
+  {
+    name: 'locationMaxAgeSeconds',
+    label: 'Oldest location accepted (seconds)',
+    kind: 'number',
+    required: true,
+    section: 'Office location',
+  },
+  { name: 'remindersEnabled', label: 'Send reminders', kind: 'checkbox', section: 'Reminders' },
+  {
+    name: 'reminderEmailEnabled',
+    label: 'Also send reminders by e-mail',
+    kind: 'checkbox',
+    section: 'Reminders',
+  },
+  {
+    name: 'attendanceRemindersEnabled',
+    label: 'Remind about missed punches',
+    kind: 'checkbox',
+    section: 'Reminders',
+  },
+  {
+    name: 'reminderHour',
+    label: 'Send daily reminders from (hour, 0–20)',
+    kind: 'number',
+    required: true,
+    section: 'Reminders',
+    description: 'In the time zone of each person.',
+  },
+  {
+    name: 'approvalReminderHours',
+    label: 'Remind approvers after (hours)',
+    kind: 'number',
+    required: true,
+    section: 'Reminders',
+  },
+  {
+    name: 'approvalReminderMax',
+    label: 'Most reminders per request',
+    kind: 'number',
+    required: true,
+    section: 'Reminders',
+  },
+  {
+    name: 'upcomingReminderDays',
+    label: 'Remind before time off (days, 0 = off)',
+    kind: 'number',
+    required: true,
+    section: 'Reminders',
+  },
+  {
+    name: 'missedPunchAfterMinutes',
+    label: 'Missed clock-in after (minutes)',
+    kind: 'number',
+    required: true,
+    section: 'Reminders',
+    description: 'Counted from the start of the shift.',
   },
 ];
+
+/** Current settings as form values; every field above is a property of the settings. */
+const settingsValues = (s: TimeSettingsItem) =>
+  Object.fromEntries(
+    settingsFields.map((f) => [f.name, String(s[f.name as keyof TimeSettingsItem])]),
+  );
 
 export function LeavePoliciesPage() {
   const canSettings = usePermission(PERMISSIONS.ATTENDANCE_SETTINGS_MANAGE);
@@ -816,7 +746,13 @@ export function LeavePoliciesPage() {
           {settings.data.webPunchEnabled ? 'on' : 'off'} · mobile{' '}
           {settings.data.mobilePunchEnabled ? 'on' : 'off'} · QR{' '}
           {settings.data.qrPunchEnabled ? 'on' : 'off'}
-          {settings.data.geolocationRequired ? ' · location required' : ''}
+          {settings.data.geofenceEnabled
+            ? ` · only at the office (${String(settings.data.geofenceRadiusMeters)} m)`
+            : settings.data.geolocationRequired
+              ? ' · location required'
+              : ''}{' '}
+          · work from home {settings.data.wfhEnabled ? 'on' : 'off'} · reminders{' '}
+          {settings.data.remindersEnabled ? 'on' : 'off'}
         </p>
       ) : null}
       {types.isPending ? (
@@ -879,15 +815,7 @@ export function LeavePoliciesPage() {
               {settings.data ? (
                 <ResourceForm
                   fields={settingsFields}
-                  defaultValues={{
-                    leaveYearStartMonth: String(settings.data.leaveYearStartMonth),
-                    qrRotationSeconds: String(settings.data.qrRotationSeconds),
-                    webPunchEnabled: String(settings.data.webPunchEnabled),
-                    mobilePunchEnabled: String(settings.data.mobilePunchEnabled),
-                    qrPunchEnabled: String(settings.data.qrPunchEnabled),
-                    geolocationRequired: String(settings.data.geolocationRequired),
-                    offlinePunchMaxHours: String(settings.data.offlinePunchMaxHours),
-                  }}
+                  defaultValues={settingsValues(settings.data)}
                   schema={timeSettingsSchema}
                   submit={(body) => api.put('/attendance/settings', body)}
                   invalidate={[TIME]}

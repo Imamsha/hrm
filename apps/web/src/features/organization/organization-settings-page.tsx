@@ -117,7 +117,7 @@ function SettingsForm({ org }: { org: OrganizationDetails }) {
           {formError ? <Alert tone="destructive">{formError}</Alert> : null}
           {saved ? <Alert tone="success">Settings saved.</Alert> : null}
           <fieldset disabled={!canEdit} className="contents">
-            <FormGrid columns={2}>
+            <FormGrid>
               <FormField label="Display name" error={errors.name?.message} required>
                 <Input {...form.register('name')} />
               </FormField>

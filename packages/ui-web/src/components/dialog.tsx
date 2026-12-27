@@ -23,6 +23,8 @@ export function DialogContent({
           size === 'sm' && 'max-w-md',
           size === 'md' && 'max-w-lg',
           size === 'lg' && 'max-w-2xl',
+          // Room for the three columns of a FormGrid.
+          'lg:has-data-[slot=form-grid]:max-w-4xl',
           className,
         )}
         {...props}
@@ -48,7 +50,9 @@ export function DialogHeader({
 }) {
   return (
     <div className="flex flex-col gap-1 border-b border-border px-5 pt-4 pb-3 pr-12">
-      <DialogPrimitive.Title className="text-md font-semibold">{title}</DialogPrimitive.Title>
+      <DialogPrimitive.Title className="text-md font-semibold break-words">
+        {title}
+      </DialogPrimitive.Title>
       {description ? (
         <DialogPrimitive.Description className="text-sm text-muted-foreground">
           {description}
@@ -68,7 +72,7 @@ export function DialogFooter({ className, ...props }: React.ComponentProps<'div'
   return (
     <div
       className={cn(
-        'flex items-center justify-end gap-2 border-t border-border px-5 py-3',
+        'flex flex-wrap items-center justify-end gap-2 border-t border-border px-5 py-3',
         className,
       )}
       {...props}

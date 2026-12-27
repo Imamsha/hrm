@@ -86,9 +86,11 @@ export function appPathFor(n: {
 }): AppPath {
   if (n.category === 'APPROVALS') return '/approvals';
   if (n.category === 'DOCUMENTS') return '/documents';
+  if (n.type?.startsWith('attendance.')) return '/attendance';
   const id = n.entityId;
   switch (n.entityType) {
     case 'LEAVE_REQUEST':
+    case 'WFH_REQUEST':
       return '/leave';
     case 'ATTENDANCE_REGULARIZATION':
       return '/attendance';

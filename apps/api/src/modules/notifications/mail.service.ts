@@ -20,8 +20,10 @@ export interface EmailJob extends RenderedEmail {
 export class MailService {
   constructor(@InjectQueue(EMAIL_QUEUE) private readonly queue: Queue<EmailJob>) {}
 
-  async send(email: EmailJob): Promise<void> {
+  /** `jobId` makes enqueueing idempotent: the same id is queued once. */
+  async send(email: EmailJob, jobId?: string): Promise<void> {
     await this.queue.add(SEND_EMAIL_JOB, email, {
+      ...(jobId ? { jobId } : {}),
       attempts: 5,
       backoff: { type: 'exponential', delay: 5_000 },
     });

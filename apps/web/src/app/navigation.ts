@@ -63,6 +63,7 @@ import {
   Clock,
   ListChecks,
   QrCode,
+  House,
   Settings2,
   Timer,
   IdCard,
@@ -139,6 +140,12 @@ export const navigation: NavSection[] = [
         permission: PERMISSIONS.LEAVE_SELF_USE,
       },
       {
+        label: 'Work from home',
+        to: '/me/wfh',
+        icon: House,
+        permission: PERMISSIONS.LEAVE_SELF_USE,
+      },
+      {
         label: 'Approvals',
         to: '/me/approvals',
         icon: CheckSquare,
@@ -154,6 +161,12 @@ export const navigation: NavSection[] = [
         label: 'Leave requests',
         to: '/time/leave',
         icon: ListChecks,
+        permission: PERMISSIONS.LEAVE_REQUEST_READ,
+      },
+      {
+        label: 'WFH requests',
+        to: '/time/wfh',
+        icon: House,
         permission: PERMISSIONS.LEAVE_REQUEST_READ,
       },
       {

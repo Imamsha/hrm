@@ -1,4 +1,5 @@
 import {
+  coverageOn,
   type DayResult,
   evaluateDay,
   type HolidayEntry,
@@ -357,6 +358,37 @@ export async function approvedLeave(
   return out;
 }
 
+/** Approved work from home per employee and date. */
+export async function approvedWfh(
+  tx: TenantTransaction,
+  employeeIds: string[],
+  from: string,
+  to: string,
+): Promise<(employeeId: string, date: string) => LeaveSession | null> {
+  const rows = await tx.wfhRequest.findMany({
+    where: {
+      employeeId: { in: employeeIds },
+      status: 'APPROVED',
+      startDate: { lte: toDate(to) },
+      endDate: { gte: toDate(from) },
+    },
+    select: {
+      employeeId: true,
+      startDate: true,
+      endDate: true,
+      startSession: true,
+      endSession: true,
+    },
+  });
+  return (employeeId, date) =>
+    coverageOn(
+      date,
+      rows
+        .filter((r) => r.employeeId === employeeId)
+        .map((r) => ({ ...r, startDate: isoDate(r.startDate), endDate: isoDate(r.endDate) })),
+    );
+}
+
 // ------------------------------------------------------------------------------ evaluation
 
 /**
@@ -374,7 +406,7 @@ export async function evaluateRange(
   // Punches for night shifts may fall on the next calendar day: widen by one day each side.
   const punchFrom = toDate(addDays(from, -1));
   const punchTo = toDate(addDays(to, 2));
-  const [punches, regs, pendingRegs, leave, shiftOf] = await Promise.all([
+  const [punches, regs, pendingRegs, leave, wfhOn, shiftOf] = await Promise.all([
     tx.attendancePunch.findMany({
       where: { employeeId: { in: ids }, punchedAt: { gte: punchFrom, lt: punchTo } },
       select: { employeeId: true, punchedAt: true, direction: true },
@@ -404,6 +436,7 @@ export async function evaluateRange(
       select: { employeeId: true, date: true },
     }),
     approvedLeave(tx, ids, from, to),
+    approvedWfh(tx, ids, from, to),
     employeeShifts(tx, ids, from, to),
   ]);
   const regMap = new Map(regs.map((r) => [`${r.employeeId}|${isoDate(r.date)}`, r]));
@@ -447,6 +480,7 @@ export async function evaluateRange(
           countsLeave && leaveForDay
             ? { type: leaveForDay.type, session: leaveForDay.session }
             : null,
+        wfh: countsLeave ? wfhOn(s.id, d) : null,
         holidayName: cal?.holidayName ?? null,
         unpaidLeaveDays: countsLeave && leaveForDay ? leaveForDay.unpaidDays : 0,
         halfWorkingDay: kind === 'HALF_DAY',

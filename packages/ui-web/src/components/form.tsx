@@ -33,7 +33,7 @@ export function FormField({
   const errId = error ? `${id}-err` : undefined;
   const describedBy = [descId, errId].filter(Boolean).join(' ') || undefined;
   return (
-    <div className={cn('flex flex-col gap-1.5', className)}>
+    <div className={cn('flex min-w-0 flex-col gap-1.5 has-[>textarea]:col-span-full', className)}>
       <Label htmlFor={controlId} required={required ?? false}>
         {label}
       </Label>
@@ -57,20 +57,16 @@ export function FormField({
   );
 }
 
-/** Responsive 1/2/3-column form grid. */
-export function FormGrid({
-  columns = 2,
-  className,
-  ...props
-}: React.ComponentProps<'div'> & { columns?: 1 | 2 | 3 }) {
+/**
+ * The layout of every form: one column on phones, two from `md`, three from `lg`. Long-text fields
+ * take a full row by themselves; use `col-span-full` for anything else that needs one. A dialog
+ * that contains a FormGrid widens at `lg` (see `DialogContent`).
+ */
+export function FormGrid({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
-      className={cn(
-        'grid grid-cols-1 gap-x-4 gap-y-4',
-        columns === 2 && 'sm:grid-cols-2',
-        columns === 3 && 'sm:grid-cols-2 lg:grid-cols-3',
-        className,
-      )}
+      data-slot="form-grid"
+      className={cn('grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3', className)}
       {...props}
     />
   );

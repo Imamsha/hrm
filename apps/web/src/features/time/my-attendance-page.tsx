@@ -1,4 +1,11 @@
-import type { AttendanceDayItem, RegularizationItem } from '@hrm/shared-types';
+import { ApiClientError } from '@hrm/api-client';
+import type {
+  AttendanceDayItem,
+  PunchDirectionValue,
+  PunchItem,
+  RegularizationItem,
+  TodayAttendance,
+} from '@hrm/shared-types';
 import {
   Alert,
   Badge,
@@ -22,10 +29,11 @@ import {
 import { regularizationSchema } from '@hrm/validation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, LogIn, LogOut } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Page, PageHeader } from '@/app/layout/page';
 import { api, errorMessage } from '@/lib/api';
-import { AttendanceCalendar, DayDetails } from './attendance-calendar';
+import { newId } from '@/lib/id';
+import { AttendanceCalendar, DayDetails, WfhBadge } from './attendance-calendar';
 import {
   clock,
   currentMonth,
@@ -40,41 +48,105 @@ import {
   useToday,
 } from './time-api';
 
-/** Browser location for policies that require it (resolves to null when unavailable/denied). */
-function currentPosition(): Promise<{ latitude: string; longitude: string } | null> {
+interface Position {
+  latitude: string;
+  longitude: string;
+  accuracy: number;
+  locatedAt: string;
+}
+
+const LOCATION_ERROR: Record<number, string> = {
+  1: 'Allow this site to use your location in the browser, then try again. Your organization checks it when you clock in.',
+  2: 'Your device could not find its location. Turn on location services and try again.',
+  3: 'Finding your location took too long. Move near a window and try again.',
+};
+
+/** A fresh browser position for policies that require it. */
+function currentPosition(): Promise<Position> {
   if (typeof navigator === 'undefined' || !('geolocation' in navigator))
-    return Promise.resolve(null);
-  return new Promise((resolve) => {
+    return Promise.reject(
+      new Error('This browser cannot share a location. Use the mobile app or the kiosk QR code.'),
+    );
+  return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(
       (p) => {
         resolve({
           latitude: p.coords.latitude.toFixed(6),
           longitude: p.coords.longitude.toFixed(6),
+          accuracy: Math.round(p.coords.accuracy),
+          locatedAt: new Date(p.timestamp).toISOString(),
         });
       },
-      () => {
-        resolve(null);
+      (e) => {
+        reject(new Error(LOCATION_ERROR[e.code] ?? 'Your location could not be read.'));
       },
-      { enableHighAccuracy: true, timeout: 10_000 },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 },
     );
   });
+}
+
+const PUNCH_SOURCE: Record<PunchItem['source'], string> = {
+  WEB: 'web',
+  MOBILE: 'mobile',
+  QR: 'kiosk QR',
+  BIOMETRIC_IMPORT: 'biometric',
+  MANUAL: 'manual',
+};
+const WORK_MODE: Record<PunchItem['workMode'], string | null> = {
+  OFFICE: 'at the office',
+  WFH: 'from home',
+  UNVERIFIED: null,
+};
+
+const punchLabel = (p: PunchItem, timeZone: string) =>
+  [
+    `${p.direction === 'IN' ? 'In' : 'Out'} ${clock(p.punchedAt, timeZone)}`,
+    PUNCH_SOURCE[p.source],
+    WORK_MODE[p.workMode],
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+/** What the location rules mean for the person today. */
+function locationRule(t: TodayAttendance): string | null {
+  if (t.day.wfh === 'FULL')
+    return 'You are working from home today. Your location is not checked or stored.';
+  if (t.allowed.geofence)
+    return t.allowed.office
+      ? `Clock in within ${String(t.allowed.office.radiusMeters)} m of ${t.allowed.office.name}. Your location is checked and recorded with each punch.`
+      : 'You must be at your office to clock in, but no branch is assigned to you. Ask HR to assign one.';
+  return t.allowed.geolocationRequired ? 'Your location is recorded with each punch.' : null;
 }
 
 export function ClockCard() {
   const queryClient = useQueryClient();
   const today = useToday();
   const [error, setError] = useState<string | null>(null);
+  /** Kept until the server answers, so pressing again after a lost connection is not a new punch. */
+  const attempt = useRef<{ direction: PunchDirectionValue; clientPunchId: string } | null>(null);
   const punch = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (direction: PunchDirectionValue) => {
       const position = today.data?.allowed.geolocationRequired ? await currentPosition() : null;
-      return api.post('/me/attendance/punches', { source: 'WEB', ...(position ?? {}) });
+      if (attempt.current?.direction !== direction)
+        attempt.current = { direction, clientPunchId: newId() };
+      return api.post<TodayAttendance>('/me/attendance/punches', {
+        source: 'WEB',
+        ...attempt.current,
+        ...(position ?? {}),
+      });
     },
     onSuccess: async () => {
+      attempt.current = null;
       setError(null);
       await queryClient.invalidateQueries({ queryKey: TIME });
     },
-    onError: (e) => {
+    onError: async (e) => {
       setError(errorMessage(e));
+      if (e instanceof ApiClientError && !e.isNetworkError) {
+        attempt.current = null;
+        // Refused as a duplicate: another device or tab may have clocked in; show the real state.
+        if (e.status === 409) await queryClient.invalidateQueries({ queryKey: TIME });
+      }
     },
   });
   if (today.isPending) return <Skeleton className="h-36" />;
@@ -83,11 +155,22 @@ export function ClockCard() {
   const t = today.data;
   const s = STATUS_STYLE[t.day.status];
   const clockIn = t.nextDirection === 'IN';
+  const blocked =
+    t.blockedReason ??
+    (t.allowed.web
+      ? null
+      : t.allowed.qr
+        ? 'Web clock-in is not available to you; scan the QR code at your office kiosk.'
+        : 'Web clock-in is not available to you.');
+  const rule = blocked ? null : locationRule(t);
   return (
     <Card>
       <CardHeader>
         <CardTitle>Today</CardTitle>
-        <Badge variant="outline">{s.label}</Badge>
+        <div className="flex flex-wrap gap-1">
+          {t.day.wfh ? <WfhBadge session={t.day.wfh} /> : null}
+          <Badge variant="outline">{s.label}</Badge>
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
@@ -95,14 +178,15 @@ export function ClockCard() {
           <Button
             size="lg"
             onClick={() => {
-              punch.mutate();
+              punch.mutate(t.nextDirection);
             }}
-            disabled={punch.isPending || !t.allowed.web}
+            disabled={punch.isPending || blocked !== null}
             aria-busy={punch.isPending}
+            aria-describedby={blocked || rule ? 'clock-rule' : undefined}
           >
             {clockIn ? <LogIn /> : <LogOut />} {clockIn ? 'Clock in' : 'Clock out'}
           </Button>
-          <div className="text-sm">
+          <div className="min-w-0 text-sm">
             <p>
               {t.day.shift
                 ? `${t.day.shift.name}: ${clock(t.day.scheduledStart, t.timeZone)}–${clock(t.day.scheduledEnd, t.timeZone)}`
@@ -115,14 +199,13 @@ export function ClockCard() {
             </p>
           </div>
         </div>
-        {!t.allowed.web ? (
-          <p className="text-sm text-muted-foreground">
-            Web clock-in is disabled; scan the QR code at your office kiosk.
-          </p>
-        ) : null}
-        {t.allowed.geolocationRequired ? (
-          <p className="text-sm text-muted-foreground">
-            Your location is recorded with each punch.
+        {blocked ? (
+          <div id="clock-rule">
+            <Alert tone="info">{blocked}</Alert>
+          </div>
+        ) : rule ? (
+          <p id="clock-rule" className="text-sm text-muted-foreground">
+            {rule}
           </p>
         ) : null}
         {t.punches.length ? (
@@ -130,7 +213,7 @@ export function ClockCard() {
             {t.punches.map((p) => (
               <li key={p.id}>
                 <Badge variant={p.direction === 'IN' ? 'success' : 'neutral'}>
-                  {p.direction} {clock(p.punchedAt, t.timeZone)} · {p.source.toLowerCase()}
+                  {punchLabel(p, t.timeZone)}
                 </Badge>
               </li>
             ))}
@@ -161,7 +244,7 @@ function RegularizeForm({ day, onDone }: { day: AttendanceDayItem; onDone: () =>
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="In" required>
             <Input
               type="datetime-local"
@@ -180,7 +263,7 @@ function RegularizeForm({ day, onDone }: { day: AttendanceDayItem; onDone: () =>
               }}
             />
           </FormField>
-          <FormField label="Reason" required className="sm:col-span-2">
+          <FormField label="Reason" required className="col-span-full">
             <Textarea
               value={reason}
               onChange={(e) => {
@@ -239,12 +322,14 @@ function MyRegularizations() {
               <span className="text-muted-foreground">
                 {clock(r.requestedIn)}–{clock(r.requestedOut)}
               </span>
-              <span className="min-w-0 flex-1 truncate">{r.reason}</span>
+              <span className="min-w-0 flex-1 basis-40 break-words">{r.reason}</span>
               <Badge variant={REQUEST_VARIANT[r.status]}>{r.status.toLowerCase()}</Badge>
               {r.status === 'PENDING' ? (
                 <Button
                   size="sm"
                   variant="ghost"
+                  disabled={cancel.isPending}
+                  aria-label={`Cancel correction for ${r.date}`}
                   onClick={() => {
                     cancel.mutate(r.id);
                   }}

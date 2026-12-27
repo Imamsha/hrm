@@ -171,7 +171,7 @@ export function AssistantPage() {
   return (
     <Page>
       {header}
-      <div className="grid gap-4 md:grid-cols-[16rem_1fr]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[16rem_1fr]">
         <Card>
           <CardContent className="flex flex-col gap-2 p-3">
             <Button

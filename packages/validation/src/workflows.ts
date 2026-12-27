@@ -17,6 +17,7 @@ import { nullableText } from './structure.js';
 
 const processSchema = z.enum([
   'LEAVE_REQUEST',
+  'WFH_REQUEST',
   'EXPENSE_CLAIM',
   'TRAVEL_REQUEST',
   'TIMESHEET',

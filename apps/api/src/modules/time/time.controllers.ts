@@ -36,6 +36,8 @@ import {
   timeSettingsSchema,
   updateLeaveTypeSchema,
   updateShiftSchema,
+  wfhRequestQuerySchema,
+  wfhRequestSchema,
 } from '@hrm/validation';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../common/http/zod-validation.pipe.js';
@@ -50,12 +52,15 @@ import { AttendanceService } from './attendance.service.js';
 import { LeaveService } from './leave.service.js';
 import { ShiftsService } from './shifts.service.js';
 import { TimeSettingsService } from './time-settings.service.js';
+import { WfhService } from './wfh.service.js';
 
 const P = PERMISSIONS;
 const pipe = <S extends z.ZodType>(s: S) => new ZodValidationPipe(s);
 const uuid = new ParseUUIDPipe();
 type Out<S extends z.ZodType> = z.output<S>;
 
+/** `editing`: the caller's own pending request that the previewed dates would replace. */
+const previewQuery = z.object({ editing: z.uuid().optional() });
 const ledgerQuery = z.object({
   leaveTypeId: z.uuid(),
   year: z.coerce.number().int().min(2000).max(2200),
@@ -328,6 +333,7 @@ export class AttendanceController {
 export class LeaveController {
   constructor(
     private readonly leave: LeaveService,
+    private readonly wfh: WfhService,
     private readonly attendance: AttendanceService,
     private readonly prisma: PrismaService,
   ) {}
@@ -390,8 +396,9 @@ export class LeaveController {
   myPreview(
     @CurrentPrincipal() p: AuthPrincipal,
     @Body(pipe(leaveRequestSchema)) body: Out<typeof leaveRequestSchema>,
+    @Query(pipe(previewQuery)) q: Out<typeof previewQuery>,
   ) {
-    return this.leave.preview(p, 'self', body);
+    return this.leave.preview(p, 'self', body, q.editing);
   }
 
   @Post('me/leave/requests')
@@ -403,9 +410,22 @@ export class LeaveController {
     return this.leave.apply(p, 'self', body);
   }
 
+  @Patch('me/leave/requests/:id')
+  @RequirePermissions(P.LEAVE_SELF_USE)
+  @ApiOperation({ summary: 'Change my own pending request (approval starts again)' })
+  updateMine(
+    @CurrentPrincipal() p: AuthPrincipal,
+    @Param('id', uuid) id: string,
+    @Body(pipe(leaveRequestSchema)) body: Out<typeof leaveRequestSchema>,
+  ) {
+    return this.leave.update(p, id, body);
+  }
+
   @Get('me/approvals')
   @RequireScopedPermissions(P.LEAVE_SELF_USE)
-  @ApiOperation({ summary: 'Leave and regularization requests awaiting my decision' })
+  @ApiOperation({
+    summary: 'Leave, work-from-home and regularization requests awaiting my decision',
+  })
   inbox(@CurrentPrincipal() p: AuthPrincipal): Promise<ApprovalInbox> {
     return this.prisma.withTenant(async (tx) => {
       const me = p.membershipId
@@ -416,6 +436,7 @@ export class LeaveController {
         : null;
       return {
         leave: await this.leave.pendingForApprover(tx, p, me?.id ?? null),
+        wfh: await this.wfh.pendingForApprover(tx, p, me?.id ?? null),
         regularizations: await this.attendance.pendingForApprover(tx, p, me?.id ?? null),
       };
     });
@@ -498,5 +519,104 @@ export class LeaveController {
     @Body(pipe(balanceAdjustmentSchema)) body: Out<typeof balanceAdjustmentSchema>,
   ) {
     return this.leave.adjust(p, id, body);
+  }
+}
+
+// ==================================================================================== work from home
+
+/** Work from home uses the leave permissions: the same people apply, see and decide (ADR-025). */
+@ApiTags('Work from home')
+@ApiBearerAuth()
+@Controller()
+export class WfhController {
+  constructor(private readonly wfh: WfhService) {}
+
+  @Get('me/wfh/requests')
+  @RequirePermissions(P.LEAVE_SELF_USE)
+  mine(
+    @CurrentPrincipal() p: AuthPrincipal,
+    @Query(pipe(wfhRequestQuerySchema)) q: Out<typeof wfhRequestQuerySchema>,
+  ) {
+    return this.wfh.list(p, q, true);
+  }
+
+  @Post('me/wfh/requests/preview')
+  @RequirePermissions(P.LEAVE_SELF_USE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Working days and conflicts of a request, without saving it' })
+  myPreview(
+    @CurrentPrincipal() p: AuthPrincipal,
+    @Body(pipe(wfhRequestSchema)) body: Out<typeof wfhRequestSchema>,
+    @Query(pipe(previewQuery)) q: Out<typeof previewQuery>,
+  ) {
+    return this.wfh.preview(p, 'self', body, q.editing);
+  }
+
+  @Post('me/wfh/requests')
+  @RequirePermissions(P.LEAVE_SELF_USE)
+  apply(
+    @CurrentPrincipal() p: AuthPrincipal,
+    @Body(pipe(wfhRequestSchema)) body: Out<typeof wfhRequestSchema>,
+  ) {
+    return this.wfh.apply(p, 'self', body);
+  }
+
+  @Patch('me/wfh/requests/:id')
+  @RequirePermissions(P.LEAVE_SELF_USE)
+  update(
+    @CurrentPrincipal() p: AuthPrincipal,
+    @Param('id', uuid) id: string,
+    @Body(pipe(wfhRequestSchema)) body: Out<typeof wfhRequestSchema>,
+  ) {
+    return this.wfh.update(p, id, body);
+  }
+
+  @Get('wfh/requests')
+  @RequireScopedPermissions(P.LEAVE_REQUEST_READ)
+  list(
+    @CurrentPrincipal() p: AuthPrincipal,
+    @Query(pipe(wfhRequestQuerySchema)) q: Out<typeof wfhRequestQuerySchema>,
+  ) {
+    return this.wfh.list(p, q, false);
+  }
+
+  /** Managers decide for their reports by reporting line; HR by scoped permission. */
+  @Post('wfh/requests/:id/decision')
+  @RequireScopedPermissions(P.LEAVE_SELF_USE)
+  @HttpCode(HttpStatus.OK)
+  decide(
+    @CurrentPrincipal() p: AuthPrincipal,
+    @Param('id', uuid) id: string,
+    @Body(pipe(decisionSchema)) body: Out<typeof decisionSchema>,
+  ) {
+    return this.wfh.decide(p, id, body);
+  }
+
+  @Post('wfh/requests/:id/cancel')
+  @RequireScopedPermissions(P.LEAVE_SELF_USE)
+  @HttpCode(HttpStatus.OK)
+  cancel(@CurrentPrincipal() p: AuthPrincipal, @Param('id', uuid) id: string) {
+    return this.wfh.cancel(p, id);
+  }
+
+  @Post('employees/:id/wfh/preview')
+  @RequireScopedPermissions(P.LEAVE_REQUEST_APPROVE)
+  @HttpCode(HttpStatus.OK)
+  preview(
+    @CurrentPrincipal() p: AuthPrincipal,
+    @Param('id', uuid) id: string,
+    @Body(pipe(wfhRequestSchema)) body: Out<typeof wfhRequestSchema>,
+  ) {
+    return this.wfh.preview(p, id, body);
+  }
+
+  @Post('employees/:id/wfh/requests')
+  @RequireScopedPermissions(P.LEAVE_REQUEST_APPROVE)
+  applyFor(
+    @CurrentPrincipal() p: AuthPrincipal,
+    @Param('id', uuid) id: string,
+    @Body(pipe(wfhRequestSchema)) body: Out<typeof wfhRequestSchema>,
+  ) {
+    return this.wfh.apply(p, id, body);
   }
 }

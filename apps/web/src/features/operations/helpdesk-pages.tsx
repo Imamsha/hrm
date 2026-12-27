@@ -26,6 +26,7 @@ import {
   Input,
   Select,
   Skeleton,
+  Table,
   Tabs,
   TabsContent,
   TabsList,
@@ -79,7 +80,7 @@ function NewTicket({ onDone }: { onDone: (id: string) => void }) {
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Category" required>
             <Select
               value={v.categoryId}
@@ -101,15 +102,15 @@ function NewTicket({ onDone }: { onDone: (id: string) => void }) {
               }}
             />
           </FormField>
+          <FormField label="Subject" required>
+            <Input
+              value={v.subject}
+              onChange={(e) => {
+                setV({ ...v, subject: e.target.value });
+              }}
+            />
+          </FormField>
         </FormGrid>
-        <FormField label="Subject" required>
-          <Input
-            value={v.subject}
-            onChange={(e) => {
-              setV({ ...v, subject: e.target.value });
-            }}
-          />
-        </FormField>
         {v.subject.trim().length >= 4 && suggestions.data?.length ? (
           <Alert tone="info">
             <span className="font-medium">These articles may help:</span>
@@ -218,10 +219,7 @@ function TicketTable({ scope }: { scope: 'mine' | 'queue' | 'all' }) {
   return (
     <Card>
       <CardContent className="p-0">
-        <table
-          className="w-full text-sm"
-          aria-label={scope === 'mine' ? 'My tickets' : 'Ticket queue'}
-        >
+        <Table className="text-sm" aria-label={scope === 'mine' ? 'My tickets' : 'Ticket queue'}>
           <thead className="text-left text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-normal">Ticket</th>
@@ -274,7 +272,7 @@ function TicketTable({ scope }: { scope: 'mine' | 'queue' | 'all' }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </CardContent>
     </Card>
   );
@@ -391,7 +389,7 @@ export function TicketPage() {
           {error}
         </Alert>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_22rem]">
         <div className="flex flex-col gap-4">
           <Card>
             <CardContent className="py-4 text-sm">
@@ -842,7 +840,7 @@ export function KnowledgePage() {
           {editing ? (
             <>
               <DialogBody className="flex flex-col gap-3">
-                <FormGrid columns={2}>
+                <FormGrid>
                   <FormField label="Category">
                     <Select
                       value={editing.categoryId}
@@ -867,15 +865,15 @@ export function KnowledgePage() {
                       }}
                     />
                   </FormField>
+                  <FormField label="Title" required>
+                    <Input
+                      value={editing.title}
+                      onChange={(e) => {
+                        setEditing({ ...editing, title: e.target.value });
+                      }}
+                    />
+                  </FormField>
                 </FormGrid>
-                <FormField label="Title" required>
-                  <Input
-                    value={editing.title}
-                    onChange={(e) => {
-                      setEditing({ ...editing, title: e.target.value });
-                    }}
-                  />
-                </FormField>
                 <FormField label="Text" required>
                   <Textarea
                     className="min-h-60"
@@ -964,7 +962,7 @@ function CategoryEditor({
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           {!category ? (
             <FormField label="Code" required>
               <Input
@@ -1004,26 +1002,26 @@ function CategoryEditor({
               }}
             />
           </FormField>
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={v.confidential}
+              onCheckedChange={(c) => {
+                setV({ ...v, confidential: c === true });
+              }}
+            />{' '}
+            Confidential: only this category's agents see its tickets
+          </label>
+          <FormField label="Agents" required>
+            <Select
+              value=""
+              placeholder="Add an agent…"
+              options={(employees.data ?? []).filter((e) => !agents.includes(e.value))}
+              onChange={(e) => {
+                if (e.target.value) setAgents([...agents, e.target.value]);
+              }}
+            />
+          </FormField>
         </FormGrid>
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox
-            checked={v.confidential}
-            onCheckedChange={(c) => {
-              setV({ ...v, confidential: c === true });
-            }}
-          />{' '}
-          Confidential: only this category's agents see its tickets
-        </label>
-        <FormField label="Agents" required>
-          <Select
-            value=""
-            placeholder="Add an agent…"
-            options={(employees.data ?? []).filter((e) => !agents.includes(e.value))}
-            onChange={(e) => {
-              if (e.target.value) setAgents([...agents, e.target.value]);
-            }}
-          />
-        </FormField>
         <ul className="flex flex-wrap gap-1" aria-label="Chosen agents">
           {agents.map((a) => (
             <li key={a}>

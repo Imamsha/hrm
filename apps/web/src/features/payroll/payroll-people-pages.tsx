@@ -170,7 +170,7 @@ function DeclarationForm({
           {current.regime === 'NEW' ? 'new' : 'old'} regime) applies.
         </Alert>
       ) : null}
-      <FormGrid columns={2}>
+      <FormGrid>
         <FormField label="Tax regime" required>
           <Select
             value={regime}
@@ -390,7 +390,7 @@ function ProfileForm({ employeeId, data }: { employeeId: string; data: EmployeeP
             No payroll profile yet: PF, ESI and professional tax are not applied until you save one.
           </Alert>
         ) : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           {flag('pfApplicable', 'Provident fund applies')}
           {flag('voluntaryPfFullWages', 'Employee contributes on full wages')}
           {flag('epsEligible', 'Member of the pension scheme')}
@@ -474,7 +474,7 @@ export function EmployeePayrollPage() {
       ) : data.isError ? (
         <ErrorState description={errorMessage(data.error)} />
       ) : (
-        <div className="grid gap-4 xl:grid-cols-[1fr_26rem]">
+        <div className="grid gap-4">
           <div className="flex flex-col gap-3">
             {error ? <Alert tone="destructive">{error}</Alert> : null}
             <div className="flex items-center justify-between">
@@ -598,8 +598,8 @@ function SettlementForm({ onDone }: { onDone: () => void }) {
           encashment are statutory limits this system does not compute: mark them non-taxable only
           after your payroll professional confirms.
         </Alert>
-        <FormGrid columns={2}>
-          <FormField label="Employee (on notice)" required className="sm:col-span-2">
+        <FormGrid>
+          <FormField label="Employee (on notice)" required className="col-span-full">
             <Select
               value={v.employeeId}
               placeholder="Select…"
@@ -818,7 +818,9 @@ export function MyPayslipsPage() {
                 to={`/me/payslips/${s.resultId}`}
                 className="flex items-center gap-3 rounded-lg border border-border p-3 hover:bg-accent"
               >
-                <span className="min-w-0 flex-1 font-medium">{period(s.year, s.month)}</span>
+                <span className="min-w-0 flex-1 basis-48 break-words font-medium">
+                  {period(s.year, s.month)}
+                </span>
                 <span className="text-sm text-muted-foreground">{s.company}</span>
                 <span className="w-32 text-right font-semibold">{inr(s.netPay)}</span>
               </Link>
@@ -903,7 +905,7 @@ export function PayslipPage({ self }: { self: boolean }) {
       />
       <Card className="print:border-0 print:shadow-none">
         <CardContent className="flex flex-col gap-4 py-4">
-          <div className="grid gap-2 text-sm sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
             <p>
               <span className="text-muted-foreground">Employee</span>
               <br />
@@ -925,7 +927,7 @@ export function PayslipPage({ self }: { self: boolean }) {
                 : 'No primary account'}
             </p>
           </div>
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {section('EARNING', 'Earnings')}
             {section('DEDUCTION', 'Deductions')}
           </div>
@@ -967,7 +969,7 @@ export function MySalaryPage() {
         title="My salary & tax"
         description="Your salary breakdown and your tax declaration for the year."
       />
-      <div className="grid gap-4 xl:grid-cols-[1fr_26rem]">
+      <div className="grid gap-4">
         <div>
           {salary.isPending ? (
             <Skeleton className="h-40" />

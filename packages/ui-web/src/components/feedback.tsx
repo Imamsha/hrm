@@ -62,13 +62,22 @@ export function Kbd({ className, ...props }: React.ComponentProps<'kbd'>) {
 
 interface StateProps {
   title: string;
+  /** `h1` when the message is the whole page. */
+  titleAs?: 'p' | 'h1';
   description?: React.ReactNode;
   icon?: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
 }
 
-export function EmptyState({ title, description, icon, action, className }: StateProps) {
+export function EmptyState({
+  title,
+  titleAs: Title = 'p',
+  description,
+  icon,
+  action,
+  className,
+}: StateProps) {
   return (
     <div
       className={cn(
@@ -79,7 +88,7 @@ export function EmptyState({ title, description, icon, action, className }: Stat
       <div className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground [&_svg]:size-4.5">
         {icon ?? <Inbox />}
       </div>
-      <p className="text-md font-medium">{title}</p>
+      <Title className="text-md font-medium">{title}</Title>
       {description ? <p className="max-w-sm text-sm text-muted-foreground">{description}</p> : null}
       {action ? <div className="mt-1">{action}</div> : null}
     </div>
@@ -88,6 +97,7 @@ export function EmptyState({ title, description, icon, action, className }: Stat
 
 export function ErrorState({
   title = 'Something went wrong',
+  titleAs: Title = 'p',
   description,
   onRetry,
   className,
@@ -103,7 +113,7 @@ export function ErrorState({
       <div className="flex size-9 items-center justify-center rounded-lg bg-destructive/10 text-destructive [&_svg]:size-4.5">
         <AlertTriangle />
       </div>
-      <p className="text-md font-medium">{title}</p>
+      <Title className="text-md font-medium">{title}</Title>
       {description ? <p className="max-w-sm text-sm text-muted-foreground">{description}</p> : null}
       {onRetry ? (
         <Button variant="outline" size="sm" className="mt-1" onClick={onRetry}>

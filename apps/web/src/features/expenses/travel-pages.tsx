@@ -146,8 +146,8 @@ function TripForm({ onDone }: { onDone: () => void }) {
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
-          <FormField label="Purpose" required className="sm:col-span-2">
+        <FormGrid>
+          <FormField label="Purpose" required className="col-span-full">
             <Input
               value={v.purpose}
               onChange={(e) => {
@@ -191,7 +191,10 @@ function TripForm({ onDone }: { onDone: () => void }) {
           </FormField>
         </FormGrid>
         {legs.map((l, i) => (
-          <div key={i} className="grid grid-cols-[1fr_1fr_9rem_8rem_auto] items-center gap-2">
+          <div
+            key={i}
+            className="grid grid-cols-1 items-center gap-2 border-b border-border pb-3 md:grid-cols-2 lg:border-0 lg:pb-0 lg:grid-cols-[1fr_1fr_9rem_8rem_auto]"
+          >
             <Input
               aria-label={`Leg ${String(i + 1)} from`}
               placeholder="From"
@@ -461,7 +464,7 @@ export function TripPage() {
           {t.decisionNote}
         </Alert>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_22rem]">
         <div className="flex flex-col gap-4">
           <Card>
             <CardHeader>
@@ -485,8 +488,11 @@ export function TripPage() {
               {t.bookings.length ? (
                 <ul className="divide-y divide-border text-sm" aria-label="Bookings">
                   {t.bookings.map((b) => (
-                    <li key={b.id} className="flex items-center gap-3 px-4 py-2">
-                      <span className="min-w-0 flex-1">
+                    <li
+                      key={b.id}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2"
+                    >
+                      <span className="min-w-0 flex-1 basis-48 break-words">
                         {b.type.toLowerCase()} · {b.vendor}
                         {b.reference ? ` · ${b.reference}` : ''} · {b.bookedOn}
                       </span>
@@ -528,10 +534,13 @@ export function TripPage() {
               {t.claims.length ? (
                 <ul className="divide-y divide-border text-sm" aria-label="Trip claims">
                   {t.claims.map((c) => (
-                    <li key={c.id} className="flex items-center gap-3 px-4 py-2">
+                    <li
+                      key={c.id}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2"
+                    >
                       <Link
                         to={`/expenses/claims/${c.id}`}
-                        className="min-w-0 flex-1 text-primary hover:underline"
+                        className="min-w-0 flex-1 basis-48 break-words text-primary hover:underline"
                       >
                         {c.title}
                       </Link>
@@ -679,7 +688,7 @@ export function TripPage() {
                   Balance: <strong>{amount(s.balance)}</strong> ({s.direction.toLowerCase()})
                 </p>
                 {s.direction !== 'SETTLED' ? (
-                  <FormGrid columns={2}>
+                  <FormGrid>
                     <FormField
                       label={s.direction === 'PAYABLE' ? 'Pay the balance' : 'Recover the balance'}
                     >

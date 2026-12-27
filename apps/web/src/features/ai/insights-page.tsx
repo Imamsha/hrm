@@ -8,6 +8,7 @@ import {
   ErrorState,
   Input,
   Skeleton,
+  Table,
 } from '@hrm/ui-web';
 import { insightsQuerySchema } from '@hrm/validation';
 import { useQuery } from '@tanstack/react-query';
@@ -79,7 +80,7 @@ export function InsightsPage() {
         <ErrorState title="Could not load insights" description={errorMessage(figures.error)} />
       ) : (
         <div className="flex flex-col gap-4">
-          <div className="grid gap-3 sm:grid-cols-4" aria-label="Totals">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4" aria-label="Totals">
             {[
               ['Headcount', `${String(f.headcountStart)} → ${String(f.headcountEnd)}`],
               ['Joiners / leavers', `${String(f.joiners)} / ${String(f.leavers)}`],
@@ -99,7 +100,7 @@ export function InsightsPage() {
               <CardTitle>By department</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <table className="w-full text-sm">
+              <Table className="text-sm">
                 <thead className="text-left text-muted-foreground">
                   <tr>
                     <th className="px-4 py-2 font-medium">Department</th>
@@ -134,13 +135,13 @@ export function InsightsPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
               <p className="px-4 py-2 text-xs text-muted-foreground">
                 Departments with fewer than {f.minGroup} people are combined under “Other”.
               </p>
             </CardContent>
           </Card>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle>Hiring</CardTitle>

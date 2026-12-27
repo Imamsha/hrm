@@ -15,10 +15,10 @@ import {
   EmptyState,
   ErrorState,
   FormField,
-  FormGrid,
   Input,
   Select,
   Skeleton,
+  Table,
   Tabs,
   TabsContent,
   TabsList,
@@ -173,7 +173,7 @@ export function ProjectsPage() {
             <ul className="divide-y divide-border text-sm" aria-label="Projects">
               {projects.data.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 basis-48 break-words">
                     <Link
                       to={`/projects/${p.id}`}
                       className="font-medium text-primary hover:underline"
@@ -427,7 +427,10 @@ function Board({ project }: { project: ProjectDetails }) {
       </div>
       {error ? <Alert tone="destructive">{error}</Alert> : null}
       <div
-        className="grid gap-3"
+        role="region"
+        aria-label="Board columns"
+        tabIndex={0}
+        className="grid gap-3 overflow-x-auto pb-2 focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
         style={{
           gridTemplateColumns: `repeat(${String(board.data.columns.length)}, minmax(14rem, 1fr))`,
         }}
@@ -495,7 +498,7 @@ function Backlog({ project, onNew }: { project: ProjectDetails; onNew: () => voi
       {error ? <Alert tone="destructive">{error}</Alert> : null}
       <Card>
         <CardContent className="p-0">
-          <table className="w-full text-sm" aria-label="Work items">
+          <Table className="text-sm" aria-label="Work items">
             <thead className="text-left text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-normal">Item</th>
@@ -552,7 +555,7 @@ function Backlog({ project, onNew }: { project: ProjectDetails; onNew: () => voi
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           {items.data?.length === 0 ? (
             <p className="p-4 text-sm text-muted-foreground">No work items yet.</p>
           ) : null}
@@ -589,7 +592,7 @@ function Sprints({ project }: { project: ProjectDetails }) {
           <ul className="divide-y divide-border text-sm" aria-label="Sprints">
             {project.sprints.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-48 break-words">
                   <strong>{s.name}</strong> · {s.startDate} → {s.endDate} · {s.items} items ·{' '}
                   {s.points} pts
                   {s.status === 'COMPLETED'
@@ -727,7 +730,7 @@ function Members({ project }: { project: ProjectDetails }) {
           <ul className="divide-y divide-border text-sm" aria-label="Members">
             {project.members.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-3 px-4 py-2">
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1 basis-48 break-words">
                   {m.employee.displayName}
                   {m.allocationPercent ? (
                     <span className="text-muted-foreground">
@@ -994,7 +997,7 @@ function ColumnsEditor({ project }: { project: ProjectDetails }) {
 
 function Settings({ project }: { project: ProjectDetails }) {
   return (
-    <div className="grid gap-4 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Project</CardTitle>
@@ -1089,7 +1092,7 @@ export function ProjectPage() {
           </>
         }
       />
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-4">
         <Card>
           <CardContent className="py-3 text-sm">
             <p className="text-muted-foreground">Done</p>
@@ -1220,7 +1223,7 @@ export function WorkItemPage() {
           {error}
         </Alert>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_22rem]">
         <div className="flex flex-col gap-4">
           <Card>
             <CardContent className="flex flex-col gap-2 py-4 text-sm">
@@ -1262,14 +1265,17 @@ export function WorkItemPage() {
               <CardContent className="p-0">
                 <ul className="divide-y divide-border text-sm" aria-label="Child items">
                   {w.childItems.map((c) => (
-                    <li key={c.id} className="flex items-center gap-2 px-4 py-2">
+                    <li
+                      key={c.id}
+                      className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-4 py-2"
+                    >
                       <Link
                         to={`/projects/${id}/items/${c.id}`}
                         className="text-primary hover:underline"
                       >
                         {c.key}
                       </Link>
-                      <span className="min-w-0 flex-1">{c.title}</span>
+                      <span className="min-w-0 flex-1 basis-48 break-words">{c.title}</span>
                       <Status s={c.column.category} />
                     </li>
                   ))}
@@ -1347,7 +1353,7 @@ export function WorkItemPage() {
         <div className="flex flex-col gap-4">
           <Card>
             <CardContent className="flex flex-col gap-2 py-4">
-              <FormGrid columns={1}>
+              <div className="flex flex-col gap-4">
                 <FormField label="Status">
                   <Select
                     disabled={!canWrite}
@@ -1400,7 +1406,7 @@ export function WorkItemPage() {
                     />
                   </FormField>
                 ) : null}
-              </FormGrid>
+              </div>
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox
                   disabled={!canWrite}
@@ -1494,7 +1500,7 @@ export function MyWorkPage() {
                   >
                     {w.key}
                   </Link>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 basis-48 break-words">
                     {w.title} <span className="text-muted-foreground">· {w.project.name}</span>
                   </span>
                   {w.dueDate ? (

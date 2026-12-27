@@ -1,6 +1,6 @@
 # Project status
 
-_Last updated: 2026-12-25_
+_Last updated: 2026-12-27_
 
 ## Current phase
 
@@ -15,6 +15,29 @@ owner approval.** Design: [ADR-024](docs/architecture/ADR-024-notifications-and-
   be switched off per category.
 
 **Next phase (after approval):** Phase 15 — integrations and production readiness.
+
+## Between phases (2026-12-27, not committed)
+
+- **Demo data:** `pnpm seed:demo` now creates Meridian Demo Pvt Ltd with two branches and linked
+  records in every module; `pnpm seed:demo:check` verifies all 16 accounts. See
+  [TESTING_GUIDE](docs/TESTING_GUIDE.md#demo-data-for-manual-testing).
+- **Branding:** company logo (web, favicon, mobile icon and sign-in) and a green and amber palette
+  in `@hrm/design-tokens`; chart colours re-validated.
+- **Forms:** `FormGrid` is one column on phones, two from `md`, three from `lg`, everywhere.
+- **Expo SDK 58:** updated to 58.1.5 with the package versions `expo install --check` expects, so
+  Expo Go 58.0.7 matches. This is newer than the two-week rule in CLAUDE.md; the owner asked for it.
+  In development the app finds the API on the computer that serves it. Not tried on a device.
+- **Conflict-safe leave, work from home, office location and reminders:**
+  [ADR-025](docs/architecture/ADR-025-time-conflicts-wfh-office-location.md). Migration
+  `20261227000000_time_conflicts_wfh_reminders` is applied to `hrm` and `hrm_test`. Office
+  location checks and reminder e-mails are off until an organization turns them on.
+- **UI review:** tables become cards on phones, headers and rows wrap, short tables scroll in their
+  own box, cut-off text shows in full on hover. Audited in a browser at 1280, 800 and 390 px; the
+  mobile app was checked by its tests and an Android bundle build only.
+- **Checks (2026-12-27):** all 22 API integration files, API unit, web, mobile, shared package and
+  E2E tests, lint, types and formatting.
+- **Known issue:** `POST /separation/cases` with a last working day before today returns 500 (a
+  database check) instead of a validation error. Record the separation on the employee first.
 
 ## Phase 14b verification (2026-12-25)
 

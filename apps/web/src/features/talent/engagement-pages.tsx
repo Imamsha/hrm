@@ -242,7 +242,7 @@ function Recognition() {
   const [giving, setGiving] = useState(false);
   const balance = mine.data?.balance ?? 0;
   return (
-    <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_22rem]">
       <Card>
         <CardHeader>
           <CardTitle>Recognition</CardTitle>
@@ -286,7 +286,7 @@ function Recognition() {
               .filter((w) => w.status === 'ACTIVE')
               .map((w) => (
                 <li key={w.id} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 basis-48 break-words">
                     {w.name} · {w.pointsCost} pts
                     {w.stock !== null ? ` · ${String(w.stock)} left` : ''}
                   </span>
@@ -365,7 +365,7 @@ export function EngagementHomePage() {
   return (
     <Page>
       <PageHeader title="Company" description="Announcements, events and recognition." />
-      <div className="grid gap-4 xl:grid-cols-[1fr_24rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_24rem]">
         <Announcements manage={manage} />
         <Card>
           <CardHeader>
@@ -920,7 +920,7 @@ export function SuggestionsPage() {
                   >
                     <ThumbsUp /> {s.votes}
                   </Button>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-48 break-words">
                     <p className="font-medium">
                       {s.title} <Status s={s.status} />
                     </p>
@@ -1060,8 +1060,11 @@ export function EngagementAdminPage() {
             <CardContent className="p-0">
               <ul className="divide-y divide-border text-sm" aria-label="All announcements">
                 {(announcements.data ?? []).map((a) => (
-                  <li key={a.id} className="flex items-center gap-3 px-4 py-2">
-                    <span className="min-w-0 flex-1">{a.title}</span>
+                  <li
+                    key={a.id}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2"
+                  >
+                    <span className="min-w-0 flex-1 basis-48 break-words">{a.title}</span>
                     <span className="text-muted-foreground">
                       {when(a.publishAt)}
                       {a.expiresAt ? ` → ${when(a.expiresAt)}` : ''}
@@ -1080,7 +1083,7 @@ export function EngagementAdminPage() {
           </Card>
         </TabsContent>
         <TabsContent value="rewards">
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle>Badges</CardTitle>
@@ -1133,8 +1136,11 @@ export function EngagementAdminPage() {
             <CardContent className="p-0">
               <ul className="divide-y divide-border text-sm" aria-label="Redemptions">
                 {(redemptions.data ?? []).map((x) => (
-                  <li key={x.id} className="flex items-center gap-3 px-4 py-2">
-                    <span className="min-w-0 flex-1">
+                  <li
+                    key={x.id}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2"
+                  >
+                    <span className="min-w-0 flex-1 basis-48 break-words">
                       {x.employee.displayName} · {x.reward.name} · {x.pointsCost} pts
                     </span>
                     <Status s={x.status} />

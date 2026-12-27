@@ -25,6 +25,7 @@ export type Outcome = 'PENDING' | 'APPROVED' | 'REJECTED';
 /** Request names in notifications (no personal details: these are also the push text). */
 export const PROCESS_NOUN: Record<WorkflowProcess, string> = {
   LEAVE_REQUEST: 'Leave request',
+  WFH_REQUEST: 'Work-from-home request',
   EXPENSE_CLAIM: 'Expense claim',
   TRAVEL_REQUEST: 'Trip request',
   TIMESHEET: 'Timesheet',
@@ -34,6 +35,7 @@ export const PROCESS_NOUN: Record<WorkflowProcess, string> = {
 /** Where approvers decide a request when no workflow runs (the module's own inbox). */
 const BUILT_IN_INBOX: Record<WorkflowProcess, string> = {
   LEAVE_REQUEST: '/me/approvals',
+  WFH_REQUEST: '/me/approvals',
   EXPENSE_CLAIM: '/expenses/approvals',
   TRAVEL_REQUEST: '/travel/requests',
   TIMESHEET: '/timesheets',
@@ -512,6 +514,23 @@ export class WorkflowEngine {
       },
     });
     return n > 0;
+  }
+
+  /** Who the current step of each running request waits for (reminders). */
+  async currentAssignees(
+    tx: TenantTransaction,
+    process: WorkflowProcess,
+    subjectIds: string[],
+  ): Promise<Map<string, string[]>> {
+    if (!subjectIds.length) return new Map();
+    const rows = await tx.workflowTask.findMany({
+      where: {
+        status: 'PENDING',
+        instance: { process, status: 'PENDING', subjectId: { in: subjectIds } },
+      },
+      select: { assigneeIds: true, instance: { select: { subjectId: true } } },
+    });
+    return new Map(rows.map((r) => [r.instance.subjectId, r.assigneeIds]));
   }
 
   /** Subject ids of a process whose current step waits for this employee. */

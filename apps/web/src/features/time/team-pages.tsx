@@ -45,6 +45,7 @@ import { useRefOptions } from '@/features/structure/api';
 import type { FieldDef } from '@/features/structure/entity-payload';
 import { ResourceForm } from '@/features/structure/resource-form';
 import { api, errorMessage } from '@/lib/api';
+import { WfhBadge } from './attendance-calendar';
 import { AttendanceMonth } from './my-attendance-page';
 import {
   clock,
@@ -79,7 +80,7 @@ function ManualPunchForm({ employee, onDone }: { employee: EmployeeRef; onDone: 
     <>
       <DialogBody className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Date and time" required>
             <Input
               type="datetime-local"
@@ -104,7 +105,7 @@ function ManualPunchForm({ employee, onDone }: { employee: EmployeeRef; onDone: 
           <FormField
             label="Reason"
             required
-            className="sm:col-span-2"
+            className="col-span-full"
             description="Recorded in the audit log."
           >
             <Textarea
@@ -218,7 +219,7 @@ export function TeamAttendancePage() {
                     >
                       <button
                         type="button"
-                        className="min-w-0 flex-1 text-left hover:underline"
+                        className="min-w-0 flex-1 basis-48 break-words text-left hover:underline"
                         onClick={() => {
                           setSelected(e.employee);
                         }}
@@ -227,9 +228,12 @@ export function TeamAttendancePage() {
                         <span className="text-muted-foreground">{e.department ?? ''}</span>
                       </button>
                       <span className="text-muted-foreground tabular-nums">
-                        {clock(e.firstIn)}–{clock(e.lastOut)}
+                        {e.firstIn || e.lastOut
+                          ? `${clock(e.firstIn)}–${clock(e.lastOut)}`
+                          : 'No punches'}
                         {e.lateMinutes ? ` · late ${hm(e.lateMinutes)}` : ''}
                       </span>
+                      {e.wfh ? <WfhBadge session={e.wfh} /> : null}
                       <Badge variant="outline">{STATUS_STYLE[e.status].label}</Badge>
                       {canManage ? (
                         <Button

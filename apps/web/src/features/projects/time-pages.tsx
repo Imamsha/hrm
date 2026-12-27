@@ -14,6 +14,7 @@ import {
   Input,
   Select,
   Skeleton,
+  Table,
   Tabs,
   TabsContent,
   TabsList,
@@ -310,7 +311,7 @@ function SheetCard({ s }: { s: TimesheetItem }) {
       </CardHeader>
       <CardContent className="flex flex-col gap-2 text-sm">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <table className="w-full" aria-label={`Entries of ${s.employee.displayName}`}>
+        <Table aria-label={`Entries of ${s.employee.displayName}`}>
           <tbody>
             {s.entries.map((e) => (
               <tr key={e.id} className="border-t border-border">
@@ -322,7 +323,7 @@ function SheetCard({ s }: { s: TimesheetItem }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
         {s.can.decide ? (
           <div className="flex flex-wrap items-end gap-2">
             <FormField label="Note (required to return)" className="min-w-60 flex-1">
@@ -447,7 +448,7 @@ export function TimesheetsPage() {
           </div>
           <Card>
             <CardContent className="p-0">
-              <table className="w-full text-sm" aria-label="Time report">
+              <Table className="text-sm" aria-label="Time report">
                 <thead className="text-left text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-normal">Project</th>
@@ -483,7 +484,7 @@ export function TimesheetsPage() {
                     </tr>
                   </tfoot>
                 ) : null}
-              </table>
+              </Table>
             </CardContent>
           </Card>
         </TabsContent>

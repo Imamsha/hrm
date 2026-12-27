@@ -25,6 +25,7 @@ import {
   type PaginationState,
   Select,
   Skeleton,
+  Table,
   Tabs,
   TabsContent,
   TabsList,
@@ -195,7 +196,7 @@ function ReceiptReader({ onFill }: { onFill: (patch: Partial<Row>) => void }) {
   const ai = useAiSuggestion<ReceiptSuggestion>();
   const s = ai.result?.suggestion;
   return (
-    <div className="flex flex-col gap-2 md:col-span-6">
+    <div className="flex flex-col gap-2 col-span-full">
       <label className="w-fit cursor-pointer text-sm text-primary hover:underline">
         {ai.pending ? 'Reading the receipt…' : 'Fill from a receipt (AI)'}
         <input
@@ -310,7 +311,7 @@ function ClaimEditor({
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Title" required>
             <Input
               value={title}
@@ -338,10 +339,10 @@ function ClaimEditor({
         {rows.map((r, i) => (
           <fieldset
             key={i}
-            className="grid gap-2 rounded-md border border-border p-3 md:grid-cols-6"
+            className="grid grid-cols-1 gap-x-4 gap-y-3 rounded-md border border-border p-3 md:grid-cols-2 lg:grid-cols-3"
             aria-label={`Item ${String(i + 1)}`}
           >
-            <FormField label="Category" required className="md:col-span-2">
+            <FormField label="Category" required>
               <Select
                 value={r.categoryId}
                 placeholder="Select…"
@@ -386,7 +387,7 @@ function ClaimEditor({
                 }}
               />
             </FormField>
-            <FormField label="Description" required className="md:col-span-2">
+            <FormField label="Description" required>
               <Input
                 value={r.description}
                 onChange={(e) => {
@@ -420,7 +421,6 @@ function ClaimEditor({
             <FormField
               label="Justification"
               description="Needed when an item is over a policy limit."
-              className="md:col-span-2"
             >
               <Input
                 value={r.justification}
@@ -585,7 +585,10 @@ function FinancePanel({ claim }: { claim: ExpenseClaimDetails }) {
       <CardContent className="flex flex-col gap-3">
         {error ? <Alert tone="destructive">{error}</Alert> : null}
         {claim.items.map((i, n) => (
-          <div key={i.id} className="grid items-end gap-2 md:grid-cols-[1fr_9rem_1fr]">
+          <div
+            key={i.id}
+            className="grid grid-cols-1 items-end gap-2 md:grid-cols-2 lg:grid-cols-3"
+          >
             <span className="text-sm">
               {n + 1}. {i.description} · claimed {amount(i.amount)}
             </span>
@@ -609,7 +612,7 @@ function FinancePanel({ claim }: { claim: ExpenseClaimDetails }) {
             </FormField>
           </div>
         ))}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField label="Pay">
             <Select
               value={payout}
@@ -819,7 +822,7 @@ export function ClaimPage() {
           />
         </div>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_22rem]">
         <Card>
           <CardHeader>
             <CardTitle>Items</CardTitle>
@@ -829,7 +832,7 @@ export function ClaimPage() {
             </span>
           </CardHeader>
           <CardContent className="p-0">
-            <table className="w-full text-sm" aria-label="Claim items">
+            <Table className="text-sm" aria-label="Claim items">
               <thead className="text-left text-muted-foreground">
                 <tr>
                   <th className="px-4 py-2 font-normal">Item</th>
@@ -878,7 +881,7 @@ export function ClaimPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </CardContent>
         </Card>
         <div className="flex flex-col gap-4">
@@ -1098,7 +1101,7 @@ function SettingsCard() {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {message ? <Alert tone="info">{message}</Alert> : null}
-        <FormGrid columns={2}>
+        <FormGrid>
           <FormField
             label="Claim window (days)"
             description="Expenses older than this cannot be claimed. Blank = no window."
